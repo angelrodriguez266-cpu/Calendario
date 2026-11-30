@@ -25,10 +25,16 @@ export function openSurprisePreviewModal({
   const isSpecialDark =
     contentType === 'special' && contentData.highlightStyle === 'night';
 
-  const bodyText =
+  const letterText =
     contentType === 'letter' && contentData.letterBody
-      ? String(contentData.letterBody)
-      : description || '';
+      ? String(contentData.letterBody).trim()
+      : '';
+  const descText = String(description || '').trim();
+  const bodyText = letterText || descText;
+  const introDedication =
+    letterText && descText && descText !== letterText
+      ? `<p style="font-size:0.95rem;font-style:italic;opacity:0.86;margin-bottom:0.95rem;white-space:pre-line;">${escapeHtml(descText)}</p>`
+      : '';
 
   const paragraphsHtml = bodyText
     .split(/\n{2,}/)
@@ -36,7 +42,7 @@ export function openSurprisePreviewModal({
     .filter(Boolean)
     .map(
       (p) =>
-        `<p style="font-size:1rem;line-height:1.75;margin-bottom:0.85rem;">${escapeHtml(p)}</p>`
+        `<p style="font-size:1rem;line-height:1.75;margin-bottom:0.85rem;white-space:pre-line;">${escapeHtml(p)}</p>`
     )
     .join('');
 
@@ -44,19 +50,53 @@ export function openSurprisePreviewModal({
     .map((file) => {
       const url = file.signed_url || file.previewUrl || file.url || '';
       if (!url) return '';
+      const displayName = file.file_name || file.original_filename || file.caption || file.name || 'archivo';
+      const downloadUrl =
+        file.download_url ||
+        file.downloadUrl ||
+        `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(displayName)}`;
       const fileType = (file.file_type || file.mime_type || file.mimeType || file.type || '').toLowerCase();
-      const fileName = (file.file_name || file.original_filename || file.caption || file.name || '').toLowerCase();
+      const fileName = displayName.toLowerCase();
       const isPdf = fileType === 'application/pdf' || fileName.endsWith('.pdf') || url.toLowerCase().includes('.pdf');
-      const displayName = file.file_name || file.original_filename || file.caption || file.name || 'documento.pdf';
 
       if (fileType.startsWith('image/')) {
-        return `<figure style="margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);box-shadow:0 8px 24px rgba(41,39,36,0.12);"><img src="${escapeHtml(url)}" alt="${escapeHtml(displayName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;" /></figure>`;
+        return `
+          <figure style="margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);box-shadow:0 8px 24px rgba(41,39,36,0.12);background:rgba(243,235,221,0.5);">
+            <img src="${escapeHtml(url)}" alt="${escapeHtml(displayName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;" />
+            <figcaption style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.55rem 0.85rem;font-size:0.82rem;color:var(--color-verde-noche);">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</span>
+              <a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--secondary admin-btn--sm" style="text-decoration:none;flex-shrink:0;">
+                ${lucide.download}<span>Descargar</span>
+              </a>
+            </figcaption>
+          </figure>
+        `;
       }
       if (fileType.startsWith('video/')) {
-        return `<div style="margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);box-shadow:0 8px 24px rgba(41,39,36,0.12);"><video controls style="width:100%;display:block;max-height:420px;"><source src="${escapeHtml(url)}" type="${escapeHtml(fileType || 'video/mp4')}" /></video></div>`;
+        return `
+          <div style="margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);box-shadow:0 8px 24px rgba(41,39,36,0.12);">
+            <video controls playsinline style="width:100%;display:block;max-height:420px;"><source src="${escapeHtml(url)}" type="${escapeHtml(fileType || 'video/mp4')}" /></video>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.55rem 0.85rem;background:rgba(243,235,221,0.65);font-size:0.82rem;color:var(--color-verde-noche);">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</span>
+              <a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--secondary admin-btn--sm" style="text-decoration:none;flex-shrink:0;">
+                ${lucide.download}<span>Descargar video</span>
+              </a>
+            </div>
+          </div>
+        `;
       }
       if (fileType.startsWith('audio/')) {
-        return `<div style="margin:1rem 0;padding:1rem;border-radius:12px;background:rgba(38,59,50,0.08);border:1px solid rgba(38,59,50,0.22);"><audio controls style="width:100%;"><source src="${escapeHtml(url)}" type="${escapeHtml(fileType || 'audio/mpeg')}" /></audio></div>`;
+        return `
+          <div style="margin:1rem 0;padding:0.9rem;border-radius:12px;background:rgba(38,59,50,0.08);border:1px solid rgba(38,59,50,0.22);display:flex;flex-direction:column;gap:0.65rem;">
+            <audio controls style="width:100%;"><source src="${escapeHtml(url)}" type="${escapeHtml(fileType || 'audio/mpeg')}" /></audio>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.82rem;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</span>
+              <a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--secondary admin-btn--sm" style="text-decoration:none;flex-shrink:0;">
+                ${lucide.download}<span>Descargar audio</span>
+              </a>
+            </div>
+          </div>
+        `;
       }
       if (isPdf) {
         return `
@@ -69,10 +109,16 @@ export function openSurprisePreviewModal({
                 ${lucide.fileText}
                 <span>${escapeHtml(displayName)}</span>
               </div>
-              <a href="${escapeHtml(url)}" target="_blank" download="${escapeHtml(displayName)}" rel="noopener noreferrer" class="admin-btn admin-btn--primary admin-btn--sm" style="display:inline-flex;align-items:center;gap:0.4rem;text-decoration:none;">
-                ${lucide.download}
-                <span>Descargar carta en PDF</span>
-              </a>
+              <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+                <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--secondary admin-btn--sm" style="display:inline-flex;align-items:center;gap:0.4rem;text-decoration:none;">
+                  ${lucide.externalLink}
+                  <span>Abrir completo</span>
+                </a>
+                <a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--primary admin-btn--sm" style="display:inline-flex;align-items:center;gap:0.4rem;text-decoration:none;">
+                  ${lucide.download}
+                  <span>Descargar PDF</span>
+                </a>
+              </div>
             </div>
           </div>
         `;
@@ -81,21 +127,27 @@ export function openSurprisePreviewModal({
     })
     .join('');
 
+  const couponNote =
+    contentType === 'coupon' && contentData.redemptionNote
+      ? `<p style="font-size:0.86rem;font-style:italic;opacity:0.8;margin-top:0.5rem;">${escapeHtml(contentData.redemptionNote)}</p>`
+      : '';
+
   const couponOptions =
     contentType === 'coupon' && Array.isArray(contentData.options)
       ? `<div style="display:grid;gap:0.55rem;margin-top:0.85rem;">
           ${contentData.options
             .map(
               (opt) =>
-                `<div style="padding:0.7rem 1rem;border-radius:8px;border:1px solid var(--oro-champan-85);background:rgba(243,235,221,0.75);font-weight:500;">${escapeHtml(opt)}</div>`
+                `<div style="padding:0.7rem 1rem;border-radius:8px;border:1px solid var(--oro-champan-85);background:rgba(243,235,221,0.75);font-weight:500;color:var(--color-negro-calido);">${escapeHtml(opt)}</div>`
             )
             .join('')}
+          ${couponNote}
         </div>`
       : '';
 
   const signatureHtml =
     contentType === 'letter' && contentData.signature
-      ? `<p style="font-family:var(--font-script);font-size:2.1rem;color:var(--color-borgona);text-align:right;margin-top:1rem;">${escapeHtml(contentData.signature)}</p>`
+      ? `<p style="font-family:var(--font-script);font-size:2.1rem;color:${isSpecialDark ? '#C6A46F' : 'var(--color-borgona)'};text-align:right;margin-top:1rem;">${escapeHtml(contentData.signature)}</p>`
       : '';
 
   overlay.innerHTML = `
@@ -126,6 +178,7 @@ export function openSurprisePreviewModal({
             : ''
         }
 
+        ${introDedication}
         <div>${paragraphsHtml || '<p style="opacity:0.68;font-style:italic;">Agrega un texto o dedicatoria para visualizarlo aquí.</p>'}</div>
         ${mediaHtml}
         ${couponOptions}

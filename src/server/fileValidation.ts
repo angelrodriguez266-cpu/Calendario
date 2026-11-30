@@ -12,11 +12,11 @@ export interface AllowedFileRule {
 
 export const FILE_RULES: Record<'image' | 'video' | 'audio' | 'pdf', AllowedFileRule> = {
   image: {
-    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-    extensions: ['.jpg', '.jpeg', '.png', '.webp'],
+    mimeTypes: ['image/jpeg', 'image/pjpeg', 'image/png', 'image/webp', 'image/gif'],
+    extensions: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
     maxBytes: 15 * 1024 * 1024, // 15 MB
     bucket: 'surprise-media',
-    label: 'Imagen (JPG, PNG, WEBP — máx. 15 MB)',
+    label: 'Imagen (JPG, PNG, WEBP, GIF — máx. 15 MB)',
   },
   video: {
     mimeTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
@@ -26,11 +26,20 @@ export const FILE_RULES: Record<'image' | 'video' | 'audio' | 'pdf', AllowedFile
     label: 'Video (MP4, WEBM, MOV — máx. 100 MB)',
   },
   audio: {
-    mimeTypes: ['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a'],
-    extensions: ['.mp3', '.wav', '.m4a'],
+    mimeTypes: [
+      'audio/mpeg',
+      'audio/mp3',
+      'audio/wav',
+      'audio/x-wav',
+      'audio/mp4',
+      'audio/m4a',
+      'audio/x-m4a',
+      'audio/ogg',
+    ],
+    extensions: ['.mp3', '.wav', '.m4a', '.ogg'],
     maxBytes: 35 * 1024 * 1024, // 35 MB
     bucket: 'surprise-media',
-    label: 'Audio (MP3, WAV, M4A — máx. 35 MB)',
+    label: 'Audio (MP3, WAV, M4A, OGG — máx. 35 MB)',
   },
   pdf: {
     mimeTypes: ['application/pdf'],
@@ -39,6 +48,22 @@ export const FILE_RULES: Record<'image' | 'video' | 'audio' | 'pdf', AllowedFile
     bucket: 'surprise-documents',
     label: 'Documento PDF (máx. 25 MB)',
   },
+};
+
+const EXTENSION_CANONICAL_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.pdf': 'application/pdf',
 };
 
 const VALID_ROLES: Set<MediaRole> = new Set([
@@ -66,6 +91,7 @@ export function validateUploadedFile(input: {
   bucket: StorageBucketName;
   category: 'image' | 'video' | 'audio' | 'pdf';
   safeFileName: string;
+  canonicalMimeType: string;
 } | {
   ok: false;
   error: string;
@@ -76,7 +102,10 @@ export function validateUploadedFile(input: {
   }
 
   const ext = path.extname(cleanBase).toLowerCase();
-  const normalizedMime = (input.mimeType || '').split(';')[0].trim().toLowerCase();
+  const rawMime = (input.mimeType || '').split(';')[0].trim().toLowerCase();
+  const inferredMime = EXTENSION_CANONICAL_MIME[ext] ?? '';
+  const normalizedMime =
+    !rawMime || rawMime === 'application/octet-stream' ? inferredMime : rawMime;
 
   let matchedCategory: 'image' | 'video' | 'audio' | 'pdf' | null = null;
   for (const [category, rule] of Object.entries(FILE_RULES) as Array<
@@ -94,7 +123,7 @@ export function validateUploadedFile(input: {
   if (!matchedCategory) {
     return {
       ok: false,
-      error: `Formato no permitido (${ext || 'sin extensión'} / ${normalizedMime || 'desconocido'}). Formatos admitidos: JPG, PNG, WEBP, MP4, WEBM, MP3, WAV, M4A y PDF.`,
+      error: `Formato no permitido (${ext || 'sin extensión'} / ${normalizedMime || 'desconocido'}). Formatos admitidos: JPG, PNG, WEBP, GIF, MP4, WEBM, MOV, MP3, WAV, M4A, OGG y PDF.`,
     };
   }
 
@@ -124,6 +153,7 @@ export function validateUploadedFile(input: {
     bucket: rule.bucket,
     category: matchedCategory,
     safeFileName: `${safeStem}${ext}`,
+    canonicalMimeType: inferredMime || normalizedMime,
   };
 }
 

@@ -41,6 +41,7 @@ export interface SurpriseFileRow {
 
 export interface SurpriseFileWithUrl extends SurpriseFileRow {
   signed_url: string | null;
+  download_url?: string | null;
   day_number?: number;
   surprise_title?: string;
 }

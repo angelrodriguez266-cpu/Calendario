@@ -223,10 +223,30 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
     // 4. Modal individual del día
     if (!state.isLoadingDayDetail && !state.dayDetailError && !state.selectedDayDetail) {
       modalSlot.innerHTML = '';
+      document.body.style.overflow = '';
       return;
     }
 
+    document.body.style.overflow = 'hidden';
+
+    const downloadIconSvg = `
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+    `;
+
+    const openIconSvg = `
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 3h6v6"></path>
+        <path d="M10 14 21 3"></path>
+        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+      </svg>
+    `;
+
     let modalInnerHtml = '';
+    let isNightTheme = false;
 
     if (state.isLoadingDayDetail) {
       modalInnerHtml = `<p class="advent-calendar__status-msg">Abriendo sorpresa...</p>`;
@@ -242,6 +262,9 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
       `;
     } else if (state.selectedDayDetail) {
       const detail = state.selectedDayDetail;
+      isNightTheme =
+        detail.isConfigured && detail.contentData?.highlightStyle === 'night';
+
       const topRow = `
         <div class="surprise-modal__top">
           <span class="surprise-modal__ribbon">Día ${escapeHtml(detail.day)}</span>
@@ -259,24 +282,44 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
         const subtitleHtml = detail.subtitle
           ? `<p class="surprise-modal__subtitle">${escapeHtml(detail.subtitle)}</p>`
           : '';
+        const dedicationHtml = detail.description
+          ? `<p class="surprise-modal__dedication">${escapeHtml(detail.description)}</p>`
+          : '';
         const paragraphs = (detail.bodyParagraphs || [])
           .map((p) => `<p class="surprise-modal__paragraph">${escapeHtml(p)}</p>`)
           .join('');
         const mediaItems = (detail.mediaUrls || [])
           .map((asset) => {
+            const safeCaption = asset.caption || detail.title || 'Recuerdo';
+            const dlUrl = asset.downloadUrl || asset.url;
+
             if (asset.kind === 'image') {
               return `
                 <figure class="surprise-modal__media">
-                  <img src="${escapeHtml(asset.url)}" alt="${escapeHtml(asset.caption || detail.title || 'Recuerdo')}" class="surprise-modal__img" />
+                  <img src="${escapeHtml(asset.url)}" alt="${escapeHtml(safeCaption)}" class="surprise-modal__img" loading="lazy" />
+                  <figcaption class="surprise-modal__media-footer">
+                    <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
+                    <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
+                      ${downloadIconSvg}
+                      <span>Descargar foto</span>
+                    </a>
+                  </figcaption>
                 </figure>
               `;
             }
             if (asset.kind === 'video') {
               return `
                 <div class="surprise-modal__media">
-                  <video controls preload="metadata" class="surprise-modal__video">
+                  <video controls playsinline preload="metadata" class="surprise-modal__video">
                     <source src="${escapeHtml(asset.url)}" type="${escapeHtml(asset.mimeType)}" />
                   </video>
+                  <div class="surprise-modal__media-footer">
+                    <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
+                    <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
+                      ${downloadIconSvg}
+                      <span>Descargar video</span>
+                    </a>
+                  </div>
                 </div>
               `;
             }
@@ -286,10 +329,21 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
                   <audio controls preload="metadata" class="surprise-modal__audio">
                     <source src="${escapeHtml(asset.url)}" type="${escapeHtml(asset.mimeType)}" />
                   </audio>
+                  <div class="surprise-modal__media-footer surprise-modal__media-footer--inline">
+                    <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
+                    <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
+                      ${downloadIconSvg}
+                      <span>Descargar audio</span>
+                    </a>
+                  </div>
                 </div>
               `;
             }
-            if (asset.kind === 'pdf' || (asset.mimeType === 'application/pdf') || (asset.url && asset.url.toLowerCase().includes('.pdf'))) {
+            if (
+              asset.kind === 'pdf' ||
+              asset.mimeType === 'application/pdf' ||
+              (asset.url && asset.url.toLowerCase().includes('.pdf'))
+            ) {
               return `
                 <div class="surprise-modal__pdf-container">
                   <div class="surprise-modal__pdf-viewer-wrap">
@@ -304,20 +358,26 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
                       ${renderDayThematicIconSvg('letter', { size: 18 })}
                       <span>${escapeHtml(asset.caption || 'Nuestra carta especial en PDF')}</span>
                     </span>
-                    <a
-                      href="${escapeHtml(asset.url)}"
-                      target="_blank"
-                      download="${escapeHtml(asset.caption || 'Carta-Maria-y-Angel.pdf')}"
-                      rel="noopener noreferrer"
-                      class="surprise-modal__pdf-action"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="7 10 12 15 17 10"></polyline>
-                        <line x1="12" y1="15" x2="12" y2="3"></line>
-                      </svg>
-                      <span>Descargar o abrir PDF</span>
-                    </a>
+                    <div class="surprise-modal__pdf-actions">
+                      <a
+                        href="${escapeHtml(asset.url)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="surprise-modal__pdf-action surprise-modal__pdf-action--secondary"
+                      >
+                        ${openIconSvg}
+                        <span>Abrir completo</span>
+                      </a>
+                      <a
+                        href="${escapeHtml(dlUrl)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="surprise-modal__pdf-action"
+                      >
+                        ${downloadIconSvg}
+                        <span>Descargar PDF</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
               `;
@@ -325,6 +385,11 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
             return '';
           })
           .join('');
+
+        const couponNoteHtml =
+          detail.contentType === 'coupon' && detail.contentData?.redemptionNote
+            ? `<p class="surprise-modal__coupon-note">${escapeHtml(detail.contentData.redemptionNote)}</p>`
+            : '';
 
         const couponOptions =
           detail.contentType === 'coupon' &&
@@ -336,8 +401,9 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
                   .map((opt) => `<li class="surprise-modal__coupon-item">${escapeHtml(opt)}</li>`)
                   .join('')}
               </ul>
+              ${couponNoteHtml}
             `
-            : '';
+            : couponNoteHtml;
 
         const signature = detail.signature
           ? `<p class="surprise-modal__signature">${escapeHtml(detail.signature)}</p>`
@@ -348,6 +414,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
           <div class="surprise-modal__configured">
             ${detail.title ? `<h2 id="surprise-modal-title" class="surprise-modal__title">${escapeHtml(detail.title)}</h2>` : ''}
             ${subtitleHtml}
+            ${dedicationHtml}
             ${paragraphs}
             ${mediaItems}
             ${couponOptions}
@@ -394,7 +461,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
         aria-modal="true"
         aria-labelledby="surprise-modal-title"
       >
-        <div class="surprise-modal ivory-paper-surface">
+        <div class="surprise-modal ${isNightTheme ? 'surprise-modal--night' : 'ivory-paper-surface'}">
           ${modalInnerHtml}
         </div>
       </div>
@@ -466,6 +533,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
     cleanupReveals();
     cleanupParticles();
     cleanupParallax();
+    document.body.style.overflow = '';
     if (whisperTimer) clearTimeout(whisperTimer);
     homeBtn?.removeEventListener('click', handleHome);
     logoutBtn?.removeEventListener('click', handleLogout);

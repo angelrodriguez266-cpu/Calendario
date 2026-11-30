@@ -283,9 +283,9 @@ export async function mountSurpriseEditor(
             ${lucide.upload}
             <strong>Arrastra y suelta tus archivos aquí o haz clic para seleccionarlos</strong>
             <span style="font-size:0.8rem;color:var(--negro-calido-62);">
-              JPG, PNG, WEBP (máx. 15 MB) · MP4, WEBM (máx. 100 MB) · MP3, WAV, M4A (máx. 35 MB) · PDF (máx. 25 MB)
+              JPG, PNG, WEBP, GIF (máx. 15 MB) · MP4, WEBM, MOV (máx. 100 MB) · MP3, WAV, M4A, OGG (máx. 35 MB) · PDF (máx. 25 MB)
             </span>
-            <input id="file-input-hidden" type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,.mp3,.wav,.m4a,.pdf" />
+            <input id="file-input-hidden" type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mov,.mp3,.wav,.m4a,.ogg,.pdf" />
           </div>
 
           <div id="upload-progress-wrap" hidden style="display:flex;flex-direction:column;gap:0.35rem;">
@@ -397,6 +397,9 @@ export async function mountSurpriseEditor(
 
     if (overrideStatus) {
       formState.status = overrideStatus;
+    }
+    if (Array.isArray(res.data?.files)) {
+      currentFiles = [...res.data.files];
     }
     showToast(
       silentAutosave

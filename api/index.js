@@ -62,6 +62,11 @@ function renderAdminHtmlShell(bootstrap) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#263B32" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23263B32'/%3E%3Cpath d='M32 14l4.4 13.6L50 32l-13.6 4.4L32 50l-4.4-13.6L14 32l13.6-4.4z' fill='%23C6A46F'/%3E%3C/svg%3E"
+    />
     <title>Panel de administraci\xF3n \u2014 M&amp;A</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -426,12 +431,12 @@ import crypto3 from "node:crypto";
 import path from "node:path";
 var FILE_RULES = {
   image: {
-    mimeTypes: ["image/jpeg", "image/png", "image/webp"],
-    extensions: [".jpg", ".jpeg", ".png", ".webp"],
+    mimeTypes: ["image/jpeg", "image/pjpeg", "image/png", "image/webp", "image/gif"],
+    extensions: [".jpg", ".jpeg", ".png", ".webp", ".gif"],
     maxBytes: 15 * 1024 * 1024,
     // 15 MB
     bucket: "surprise-media",
-    label: "Imagen (JPG, PNG, WEBP \u2014 m\xE1x. 15 MB)"
+    label: "Imagen (JPG, PNG, WEBP, GIF \u2014 m\xE1x. 15 MB)"
   },
   video: {
     mimeTypes: ["video/mp4", "video/webm", "video/quicktime"],
@@ -442,12 +447,21 @@ var FILE_RULES = {
     label: "Video (MP4, WEBM, MOV \u2014 m\xE1x. 100 MB)"
   },
   audio: {
-    mimeTypes: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/x-m4a"],
-    extensions: [".mp3", ".wav", ".m4a"],
+    mimeTypes: [
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/wav",
+      "audio/x-wav",
+      "audio/mp4",
+      "audio/m4a",
+      "audio/x-m4a",
+      "audio/ogg"
+    ],
+    extensions: [".mp3", ".wav", ".m4a", ".ogg"],
     maxBytes: 35 * 1024 * 1024,
     // 35 MB
     bucket: "surprise-media",
-    label: "Audio (MP3, WAV, M4A \u2014 m\xE1x. 35 MB)"
+    label: "Audio (MP3, WAV, M4A, OGG \u2014 m\xE1x. 35 MB)"
   },
   pdf: {
     mimeTypes: ["application/pdf"],
@@ -457,6 +471,21 @@ var FILE_RULES = {
     bucket: "surprise-documents",
     label: "Documento PDF (m\xE1x. 25 MB)"
   }
+};
+var EXTENSION_CANONICAL_MIME = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".pdf": "application/pdf"
 };
 var VALID_ROLES = /* @__PURE__ */ new Set([
   "primary",
@@ -478,7 +507,9 @@ function validateUploadedFile(input) {
     return { ok: false, error: "Nombre de archivo inv\xE1lido." };
   }
   const ext = path.extname(cleanBase).toLowerCase();
-  const normalizedMime = (input.mimeType || "").split(";")[0].trim().toLowerCase();
+  const rawMime = (input.mimeType || "").split(";")[0].trim().toLowerCase();
+  const inferredMime = EXTENSION_CANONICAL_MIME[ext] ?? "";
+  const normalizedMime = !rawMime || rawMime === "application/octet-stream" ? inferredMime : rawMime;
   let matchedCategory = null;
   for (const [category, rule2] of Object.entries(FILE_RULES)) {
     if (rule2.extensions.includes(ext) && rule2.mimeTypes.includes(normalizedMime)) {
@@ -489,7 +520,7 @@ function validateUploadedFile(input) {
   if (!matchedCategory) {
     return {
       ok: false,
-      error: `Formato no permitido (${ext || "sin extensi\xF3n"} / ${normalizedMime || "desconocido"}). Formatos admitidos: JPG, PNG, WEBP, MP4, WEBM, MP3, WAV, M4A y PDF.`
+      error: `Formato no permitido (${ext || "sin extensi\xF3n"} / ${normalizedMime || "desconocido"}). Formatos admitidos: JPG, PNG, WEBP, GIF, MP4, WEBM, MOV, MP3, WAV, M4A, OGG y PDF.`
     };
   }
   const rule = FILE_RULES[matchedCategory];
@@ -508,7 +539,8 @@ function validateUploadedFile(input) {
     ok: true,
     bucket: rule.bucket,
     category: matchedCategory,
-    safeFileName: `${safeStem}${ext}`
+    safeFileName: `${safeStem}${ext}`,
+    canonicalMimeType: inferredMime || normalizedMime
   };
 }
 function buildStorageObjectPath(dayNumber, safeFileName) {
@@ -661,7 +693,13 @@ async function verifyAdminAuthorizationInDb(uid, email) {
     return false;
   }
 }
-async function createSignedStorageUrl(bucket, storagePath, expiresInSeconds = 600) {
+function appendDownloadParam(signedUrl, fileName) {
+  if (!signedUrl) return null;
+  const separator = signedUrl.includes("?") ? "&" : "?";
+  const safeName = fileName.trim() || "archivo";
+  return `${signedUrl}${separator}download=${encodeURIComponent(safeName)}`;
+}
+async function createSignedStorageUrl(bucket, storagePath, expiresInSeconds = 3600) {
   const { url, serviceRoleKey } = getSupabaseEnv();
   const encodedPath = storagePath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
   try {
@@ -677,7 +715,11 @@ async function createSignedStorageUrl(bucket, storagePath, expiresInSeconds = 60
         body: JSON.stringify({ expiresIn: expiresInSeconds })
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error(`[Supabase Storage] Error firmando URL (${res.status}):`, errText);
+      return null;
+    }
     const data = await res.json();
     const rel = data.signedURL || data.signedUrl;
     if (!rel) return null;
@@ -685,9 +727,37 @@ async function createSignedStorageUrl(bucket, storagePath, expiresInSeconds = 60
       return rel;
     }
     return `${url}/storage/v1${rel.startsWith("/") ? "" : "/"}${rel}`;
-  } catch {
+  } catch (err) {
+    console.error("[Supabase Storage] Error de red al firmar URL:", err);
     return null;
   }
+}
+async function createSignedUploadUrl(params) {
+  await ensureBucketExists(params.bucket);
+  const { url, serviceRoleKey } = getSupabaseEnv();
+  const encodedPath = params.storagePath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
+  const res = await fetch(
+    `${url}/storage/v1/object/upload/sign/${encodeURIComponent(params.bucket)}/${encodedPath}`,
+    {
+      method: "POST",
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        "x-upsert": "true"
+      }
+    }
+  );
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Error generando URL firmada de subida (${res.status}): ${errText}`);
+  }
+  const data = await res.json();
+  const rel = data.url || data.signedURL;
+  if (!rel) {
+    throw new Error("Supabase Storage no devolvi\xF3 la URL de subida firmada.");
+  }
+  const signedUploadUrl = rel.startsWith("http://") || rel.startsWith("https://") ? rel : `${url}/storage/v1${rel.startsWith("/") ? "" : "/"}${rel}`;
+  return { signedUploadUrl, token: data.token ?? null };
 }
 async function ensureBucketExists(bucket) {
   const { url, serviceRoleKey } = getSupabaseEnv();
@@ -757,7 +827,7 @@ async function uploadBufferToSupabaseStorage(params) {
               "Upload-Offset": String(offset),
               "Content-Type": "application/offset+octet-stream"
             },
-            body: chunk
+            body: new Uint8Array(chunk)
           });
           if (!patchRes.ok) {
             throw new Error(`Error en carga por partes TUS (${patchRes.status})`);
@@ -779,7 +849,7 @@ async function uploadBufferToSupabaseStorage(params) {
         "Content-Type": params.contentType,
         "x-upsert": "true"
       },
-      body: params.buffer
+      body: new Uint8Array(params.buffer)
     }
   );
   if (!res.ok) {
@@ -885,10 +955,14 @@ async function getAdminDayDetail(dayNumber) {
       `surprise_files?surprise_id=eq.${encodeURIComponent(surprise.id)}&select=*&order=display_order.asc,created_at.asc`
     );
     files = await Promise.all(
-      (rawFiles || []).map(async (f) => ({
-        ...f,
-        signed_url: await createSignedStorageUrl(f.bucket_name, f.storage_path, 900)
-      }))
+      (rawFiles || []).map(async (f) => {
+        const signed = await createSignedStorageUrl(f.bucket_name, f.storage_path, 3600);
+        return {
+          ...f,
+          signed_url: signed,
+          download_url: appendDownloadParam(signed, f.file_name)
+        };
+      })
     );
   }
   return { day, surprise, files };
@@ -991,9 +1065,11 @@ async function registerUploadedSurpriseFile(input) {
     }
   });
   const row = inserted[0];
+  const signed = await createSignedStorageUrl(row.bucket_name, row.storage_path, 3600);
   return {
     ...row,
-    signed_url: await createSignedStorageUrl(row.bucket_name, row.storage_path, 900)
+    signed_url: signed,
+    download_url: appendDownloadParam(signed, row.file_name)
   };
 }
 async function listAllAdminMediaFiles() {
@@ -1008,14 +1084,41 @@ async function listAllAdminMediaFiles() {
     (files || []).map(async (f) => {
       const surprise = surpriseById.get(f.surprise_id);
       const day = surprise ? dayById.get(surprise.calendar_day_id) : void 0;
+      const signed = await createSignedStorageUrl(f.bucket_name, f.storage_path, 3600);
       return {
         ...f,
         day_number: day?.day_number,
         surprise_title: surprise?.title,
-        signed_url: await createSignedStorageUrl(f.bucket_name, f.storage_path, 900)
+        signed_url: signed,
+        download_url: appendDownloadParam(signed, f.file_name)
       };
     })
   );
+}
+async function getPublicCalendarDaysMetaFromSupabase() {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const [days, surprises] = await Promise.all([
+      supabaseRest(
+        "calendar_days?select=id,day_number,unlock_at"
+      ),
+      supabaseRest(
+        "surprises?status=in.(scheduled,published)&select=calendar_day_id,status"
+      )
+    ]);
+    const configuredDayIds = new Set((surprises || []).map((s) => s.calendar_day_id));
+    const map = /* @__PURE__ */ new Map();
+    for (const d of days || []) {
+      map.set(d.day_number, {
+        unlockAt: d.unlock_at,
+        hasSurprise: configuredDayIds.has(d.id)
+      });
+    }
+    return map;
+  } catch (err) {
+    console.error("[Supabase] Error leyendo metadatos p\xFAblicos de calendar_days:", err);
+    return null;
+  }
 }
 async function deleteAdminFileById(fileId) {
   const rows = await supabaseRest(
@@ -1055,23 +1158,29 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
         const signed = await createSignedStorageUrl(
           f.bucket_name,
           f.storage_path,
-          600
+          3600
         );
         if (!signed) return null;
-        const kind = f.file_type.startsWith("image/") ? "image" : f.file_type.startsWith("video/") ? "video" : f.file_type.startsWith("audio/") ? "audio" : "pdf";
+        const lowerType = (f.file_type || "").toLowerCase();
+        const lowerName = (f.file_name || "").toLowerCase();
+        const kind = lowerType.startsWith("image/") ? "image" : lowerType.startsWith("video/") ? "video" : lowerType.startsWith("audio/") ? "audio" : lowerType === "application/pdf" || lowerName.endsWith(".pdf") ? "pdf" : "pdf";
         return {
           id: f.id,
           kind,
           url: signed,
+          downloadUrl: appendDownloadParam(signed, f.file_name) ?? signed,
           caption: f.file_name,
-          mimeType: f.file_type,
+          mimeType: f.file_type || (kind === "pdf" ? "application/pdf" : "application/octet-stream"),
           mediaRole: f.media_role
         };
       })
     )).filter((item) => item !== null);
     const data = surprise.content_data || {};
-    const letterText = typeof data.letterBody === "string" ? data.letterBody : "";
-    const bodyParagraphs = letterText ? letterText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) : surprise.description ? surprise.description.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) : [];
+    const letterText = typeof data.letterBody === "string" ? data.letterBody.trim() : "";
+    const descText = typeof surprise.description === "string" ? surprise.description.trim() : "";
+    const primaryText = letterText || descText;
+    const bodyParagraphs = primaryText ? primaryText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) : [];
+    const introDescription = letterText && descText && descText !== letterText ? descText : void 0;
     const mappedType = surprise.content_type === "special" ? "mixed" : surprise.content_type;
     return {
       day: dayNumber,
@@ -1082,12 +1191,14 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
       contentType: mappedType,
       title: surprise.title,
       subtitle: surprise.subtitle ?? void 0,
+      description: introDescription,
       bodyParagraphs,
-      signature: typeof data.signature === "string" ? data.signature : void 0,
+      signature: typeof data.signature === "string" && data.signature.trim() ? data.signature.trim() : void 0,
       contentData: data,
       mediaUrls
     };
-  } catch {
+  } catch (err) {
+    console.error(`[Supabase] Error cargando d\xEDa p\xFAblico ${dayNumber}:`, err);
     return null;
   }
 }
@@ -1359,6 +1470,83 @@ async function handleAdminApiRequest(req, res, pathname) {
       sendJson(res, 200, { files });
       return;
     }
+    if (pathname === "/api/admin/files/upload-init" && req.method === "POST") {
+      const body = await readJsonBody(req, 16384);
+      const rawDay = Number(body.dayNumber);
+      if (!Number.isInteger(rawDay) || rawDay < 1 || rawDay > 31) {
+        sendJson(res, 400, { error: "D\xEDa de calendario inv\xE1lido para adjuntar archivo." });
+        return;
+      }
+      const rawFileName = typeof body.fileName === "string" ? body.fileName.trim() : "";
+      const mimeType = typeof body.mimeType === "string" ? body.mimeType : "";
+      const sizeBytes = Number(body.sizeBytes || 0);
+      const mediaRole = sanitizeMediaRole(body.mediaRole);
+      const validation = validateUploadedFile({
+        fileName: rawFileName,
+        mimeType,
+        sizeBytes
+      });
+      if (!validation.ok) {
+        sendJson(res, 400, { error: validation.error });
+        return;
+      }
+      const storagePath = buildStorageObjectPath(rawDay, validation.safeFileName);
+      const { signedUploadUrl, token } = await createSignedUploadUrl({
+        bucket: validation.bucket,
+        storagePath
+      });
+      sendJson(res, 200, {
+        signedUploadUrl,
+        token,
+        bucket: validation.bucket,
+        storagePath,
+        safeFileName: validation.safeFileName,
+        fileName: rawFileName,
+        canonicalMimeType: validation.canonicalMimeType,
+        mediaRole
+      });
+      return;
+    }
+    if (pathname === "/api/admin/files/upload-complete" && req.method === "POST") {
+      const body = await readJsonBody(req, 16384);
+      const rawDay = Number(body.dayNumber);
+      if (!Number.isInteger(rawDay) || rawDay < 1 || rawDay > 31) {
+        sendJson(res, 400, { error: "D\xEDa de calendario inv\xE1lido." });
+        return;
+      }
+      const bucket = body.bucket;
+      const storagePath = typeof body.storagePath === "string" ? body.storagePath.trim() : "";
+      const fileName = typeof body.fileName === "string" ? body.fileName.trim() : "";
+      const fileType = typeof body.fileType === "string" ? body.fileType.trim() : "";
+      const fileSize = Number(body.fileSize || 0);
+      const mediaRole = sanitizeMediaRole(body.mediaRole);
+      if (bucket !== "surprise-media" && bucket !== "surprise-documents" || !storagePath || storagePath.includes("..") || !fileName || fileSize <= 0) {
+        sendJson(res, 400, { error: "Metadatos de archivo incompletos o inv\xE1lidos." });
+        return;
+      }
+      const validation = validateUploadedFile({
+        fileName,
+        mimeType: fileType,
+        sizeBytes: fileSize
+      });
+      if (!validation.ok || validation.bucket !== bucket) {
+        sendJson(res, 400, {
+          error: !validation.ok ? validation.error : "Bucket no coincide con el tipo de archivo."
+        });
+        return;
+      }
+      const record = await registerUploadedSurpriseFile({
+        dayNumber: rawDay,
+        bucket,
+        storagePath,
+        fileName,
+        fileType: validation.canonicalMimeType,
+        fileSize,
+        mediaRole
+      });
+      sendJson(res, 201, { file: record });
+      return;
+    }
     if (pathname === "/api/admin/files/upload" && req.method === "POST") {
       const rawDay = Number(req.headers["x-day-number"]);
       if (!Number.isInteger(rawDay) || rawDay < 1 || rawDay > 31) {
@@ -1400,14 +1588,14 @@ async function handleAdminApiRequest(req, res, pathname) {
         bucket: validation.bucket,
         storagePath,
         buffer: fileBuffer,
-        contentType: mimeType.split(";")[0].trim()
+        contentType: validation.canonicalMimeType
       });
       const record = await registerUploadedSurpriseFile({
         dayNumber: rawDay,
         bucket: validation.bucket,
         storagePath,
         fileName: rawFileName,
-        fileType: mimeType.split(";")[0].trim(),
+        fileType: validation.canonicalMimeType,
         fileSize: fileBuffer.byteLength,
         mediaRole
       });
@@ -1445,6 +1633,11 @@ function renderHtmlShell(bootstrap) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#292724" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23783441'/%3E%3Cpath d='M32 14l4.4 13.6L50 32l-13.6 4.4L32 50l-4.4-13.6L14 32l13.6-4.4z' fill='%23C6A46F'/%3E%3C/svg%3E"
+    />
     <title>Mar\xEDa y \xC1ngel: una Navidad juntos</title>
     <meta
       name="description"
@@ -1630,29 +1823,54 @@ async function readJsonBody2(req, maxBytes = 4096) {
     req.on("error", reject);
   });
 }
-function buildCalendarOverview() {
+function resolveDayStateWithMeta(dayNumber, clock, meta) {
+  if (meta?.unlockAt) {
+    const unlockMs = Date.parse(meta.unlockAt);
+    if (!Number.isNaN(unlockMs)) {
+      if (unlockMs > clock.serverTimestampMs) {
+        return "locked";
+      }
+      if (clock.calendarPhase === "december_active" && clock.day === dayNumber) {
+        return "today";
+      }
+      return "unlocked";
+    }
+  }
+  return getDayUnlockState(dayNumber, clock);
+}
+async function buildCalendarOverview() {
   const clock = getBogotaClockSnapshot();
-  const days = CALENDAR_DAYS_2026.map((entry) => ({
-    day: entry.day,
-    dateLabel: entry.dateLabel,
-    state: getDayUnlockState(entry.day, clock),
-    cardIcon: entry.cardIcon,
-    specialMilestone: entry.specialMilestone,
-    isConfigured: entry.isConfigured
-  }));
-  return { clock, days };
+  const supabaseMeta = isSupabaseConfigured() ? await getPublicCalendarDaysMetaFromSupabase() : null;
+  const days = CALENDAR_DAYS_2026.map((entry) => {
+    const meta = supabaseMeta?.get(entry.day);
+    return {
+      day: entry.day,
+      dateLabel: entry.dateLabel,
+      state: resolveDayStateWithMeta(entry.day, clock, meta),
+      cardIcon: entry.cardIcon,
+      specialMilestone: entry.specialMilestone,
+      isConfigured: Boolean(meta?.hasSurprise || entry.isConfigured)
+    };
+  });
+  return {
+    clock,
+    days,
+    sseSupported: !Boolean(process.env.VERCEL)
+  };
 }
 var sseClients = /* @__PURE__ */ new Set();
 var midnightBroadcastTimer = null;
 function scheduleNextBogotaMidnightBroadcast() {
+  if (process.env.VERCEL) return;
   if (midnightBroadcastTimer) {
     clearTimeout(midnightBroadcastTimer);
   }
   const clock = getBogotaClockSnapshot();
   const delayMs = Math.min(clock.msUntilNextMidnight + 250, 60 * 60 * 1e3);
-  midnightBroadcastTimer = setTimeout(() => {
+  midnightBroadcastTimer = setTimeout(async () => {
     if (sseClients.size > 0) {
-      const payload = JSON.stringify(buildCalendarOverview());
+      const overview = await buildCalendarOverview();
+      const payload = JSON.stringify(overview);
       for (const client of sseClients) {
         try {
           client.write(`event: calendar-sync
@@ -1667,7 +1885,9 @@ data: ${payload}
     scheduleNextBogotaMidnightBroadcast();
   }, delayMs);
 }
-scheduleNextBogotaMidnightBroadcast();
+if (!process.env.VERCEL) {
+  scheduleNextBogotaMidnightBroadcast();
+}
 async function handleApiRequest(req, res, pathname) {
   if (pathname === "/api/auth/login" && req.method === "POST") {
     if (!isServerAuthConfigured()) {
@@ -1768,7 +1988,8 @@ async function handleApiRequest(req, res, pathname) {
       return;
     }
     if (pathname === "/api/calendar" && req.method === "GET") {
-      sendJson2(res, 200, buildCalendarOverview());
+      const overview = await buildCalendarOverview();
+      sendJson2(res, 200, overview);
       return;
     }
     if (pathname === "/api/calendar/stream" && req.method === "GET") {
@@ -1776,12 +1997,17 @@ async function handleApiRequest(req, res, pathname) {
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "private, no-cache, no-transform",
-        Connection: "keep-alive"
+        Connection: process.env.VERCEL ? "close" : "keep-alive"
       });
+      const overview = await buildCalendarOverview();
       res.write(`event: calendar-sync
-data: ${JSON.stringify(buildCalendarOverview())}
+data: ${JSON.stringify(overview)}
 
 `);
+      if (process.env.VERCEL) {
+        res.end();
+        return;
+      }
       sseClients.add(res);
       const keepAlive = setInterval(() => {
         try {
@@ -1806,7 +2032,8 @@ data: ${JSON.stringify(buildCalendarOverview())}
         return;
       }
       const clock = getBogotaClockSnapshot();
-      const state = getDayUnlockState(dayNumber, clock);
+      const supabaseMeta = isSupabaseConfigured() ? await getPublicCalendarDaysMetaFromSupabase() : null;
+      const state = resolveDayStateWithMeta(dayNumber, clock, supabaseMeta?.get(dayNumber));
       if (state === "locked") {
         sendJson2(res, 403, {
           code: "DAY_LOCKED",
@@ -1999,6 +2226,20 @@ async function handleAppRequest(req, res) {
   }
 }
 var server = http.createServer(handleAppRequest);
+if (process.env.NODE_ENV !== "test" && !process.env.VERCEL) {
+  server.listen(PORT, () => {
+    const configured = isServerAuthConfigured();
+    const bogotaNow = getBogotaClockSnapshot();
+    console.log(`
+\u2726 Mar\xEDa y \xC1ngel: una Navidad juntos`);
+    console.log(`  Servidor activo en: http://localhost:${PORT}`);
+    console.log(`  Hora oficial (America/Bogota): ${bogotaNow.bogotaIso}`);
+    console.log(
+      `  Autenticaci\xF3n configurada: ${configured ? "S\xED (HttpOnly + scrypt)" : "Pendiente (.env.local)"}
+`
+    );
+  });
+}
 async function handler(req, res) {
   await handleAppRequest(req, res);
 }

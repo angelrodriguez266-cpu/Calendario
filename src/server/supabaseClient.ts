@@ -209,10 +209,20 @@ export async function verifyAdminAuthorizationInDb(uid: string, email: string): 
   }
 }
 
+export function appendDownloadParam(
+  signedUrl: string | null,
+  fileName: string
+): string | null {
+  if (!signedUrl) return null;
+  const separator = signedUrl.includes('?') ? '&' : '?';
+  const safeName = fileName.trim() || 'archivo';
+  return `${signedUrl}${separator}download=${encodeURIComponent(safeName)}`;
+}
+
 export async function createSignedStorageUrl(
   bucket: StorageBucketName,
   storagePath: string,
-  expiresInSeconds = 600
+  expiresInSeconds = 3600
 ): Promise<string | null> {
   const { url, serviceRoleKey } = getSupabaseEnv();
   const encodedPath = storagePath
@@ -234,7 +244,11 @@ export async function createSignedStorageUrl(
       }
     );
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.error(`[Supabase Storage] Error firmando URL (${res.status}):`, errText);
+      return null;
+    }
     const data = (await res.json()) as { signedURL?: string; signedUrl?: string };
     const rel = data.signedURL || data.signedUrl;
     if (!rel) return null;
@@ -242,9 +256,55 @@ export async function createSignedStorageUrl(
       return rel;
     }
     return `${url}/storage/v1${rel.startsWith('/') ? '' : '/'}${rel}`;
-  } catch {
+  } catch (err) {
+    console.error('[Supabase Storage] Error de red al firmar URL:', err);
     return null;
   }
+}
+
+/**
+ * Crea una URL firmada de carga directa hacia Supabase Storage (evita el límite de 4.5 MB de Vercel).
+ */
+export async function createSignedUploadUrl(params: {
+  bucket: StorageBucketName;
+  storagePath: string;
+}): Promise<{ signedUploadUrl: string; token: string | null }> {
+  await ensureBucketExists(params.bucket);
+  const { url, serviceRoleKey } = getSupabaseEnv();
+  const encodedPath = params.storagePath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+
+  const res = await fetch(
+    `${url}/storage/v1/object/upload/sign/${encodeURIComponent(params.bucket)}/${encodedPath}`,
+    {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'x-upsert': 'true',
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Error generando URL firmada de subida (${res.status}): ${errText}`);
+  }
+
+  const data = (await res.json()) as { url?: string; signedURL?: string; token?: string };
+  const rel = data.url || data.signedURL;
+  if (!rel) {
+    throw new Error('Supabase Storage no devolvió la URL de subida firmada.');
+  }
+
+  const signedUploadUrl =
+    rel.startsWith('http://') || rel.startsWith('https://')
+      ? rel
+      : `${url}/storage/v1${rel.startsWith('/') ? '' : '/'}${rel}`;
+
+  return { signedUploadUrl, token: data.token ?? null };
 }
 
 /**
@@ -336,7 +396,7 @@ export async function uploadBufferToSupabaseStorage(params: {
               'Upload-Offset': String(offset),
               'Content-Type': 'application/offset+octet-stream',
             },
-            body: chunk,
+            body: new Uint8Array(chunk),
           });
           if (!patchRes.ok) {
             throw new Error(`Error en carga por partes TUS (${patchRes.status})`);
@@ -363,7 +423,7 @@ export async function uploadBufferToSupabaseStorage(params: {
         'Content-Type': params.contentType,
         'x-upsert': 'true',
       },
-      body: params.buffer,
+      body: new Uint8Array(params.buffer),
     }
   );
 
@@ -497,10 +557,14 @@ export async function getAdminDayDetail(dayNumber: number): Promise<AdminDayDeta
       `surprise_files?surprise_id=eq.${encodeURIComponent(surprise.id)}&select=*&order=display_order.asc,created_at.asc`
     );
     files = await Promise.all(
-      (rawFiles || []).map(async (f) => ({
-        ...f,
-        signed_url: await createSignedStorageUrl(f.bucket_name, f.storage_path, 900),
-      }))
+      (rawFiles || []).map(async (f) => {
+        const signed = await createSignedStorageUrl(f.bucket_name, f.storage_path, 3600);
+        return {
+          ...f,
+          signed_url: signed,
+          download_url: appendDownloadParam(signed, f.file_name),
+        };
+      })
     );
   }
 
@@ -636,9 +700,11 @@ export async function registerUploadedSurpriseFile(input: {
   });
 
   const row = inserted[0];
+  const signed = await createSignedStorageUrl(row.bucket_name, row.storage_path, 3600);
   return {
     ...row,
-    signed_url: await createSignedStorageUrl(row.bucket_name, row.storage_path, 900),
+    signed_url: signed,
+    download_url: appendDownloadParam(signed, row.file_name),
   };
 }
 
@@ -656,14 +722,50 @@ export async function listAllAdminMediaFiles(): Promise<SurpriseFileWithUrl[]> {
     (files || []).map(async (f) => {
       const surprise = surpriseById.get(f.surprise_id);
       const day = surprise ? dayById.get(surprise.calendar_day_id) : undefined;
+      const signed = await createSignedStorageUrl(f.bucket_name, f.storage_path, 3600);
       return {
         ...f,
         day_number: day?.day_number,
         surprise_title: surprise?.title,
-        signed_url: await createSignedStorageUrl(f.bucket_name, f.storage_path, 900),
+        signed_url: signed,
+        download_url: appendDownloadParam(signed, f.file_name),
       };
     })
   );
+}
+
+/**
+ * Metadatos mínimos de los 31 días para la vista pública del calendario
+ * (solo fecha de desbloqueo y bandera booleana de contenido listo; nunca filtra títulos ni textos).
+ */
+export async function getPublicCalendarDaysMetaFromSupabase(): Promise<
+  Map<number, { unlockAt: string; hasSurprise: boolean }> | null
+> {
+  if (!isSupabaseConfigured()) return null;
+
+  try {
+    const [days, surprises] = await Promise.all([
+      supabaseRest<Array<{ id: string; day_number: number; unlock_at: string }>>(
+        'calendar_days?select=id,day_number,unlock_at'
+      ),
+      supabaseRest<Array<{ calendar_day_id: string; status: string }>>(
+        'surprises?status=in.(scheduled,published)&select=calendar_day_id,status'
+      ),
+    ]);
+
+    const configuredDayIds = new Set((surprises || []).map((s) => s.calendar_day_id));
+    const map = new Map<number, { unlockAt: string; hasSurprise: boolean }>();
+    for (const d of days || []) {
+      map.set(d.day_number, {
+        unlockAt: d.unlock_at,
+        hasSurprise: configuredDayIds.has(d.id),
+      });
+    }
+    return map;
+  } catch (err) {
+    console.error('[Supabase] Error leyendo metadatos públicos de calendar_days:', err);
+    return null;
+  }
 }
 
 export async function deleteAdminFileById(fileId: string): Promise<boolean> {
@@ -722,23 +824,28 @@ export async function getPublicUnlockedDayFromSupabase(
           const signed = await createSignedStorageUrl(
             f.bucket_name,
             f.storage_path,
-            600
+            3600
           );
           if (!signed) return null;
+          const lowerType = (f.file_type || '').toLowerCase();
+          const lowerName = (f.file_name || '').toLowerCase();
           const kind: 'image' | 'video' | 'audio' | 'pdf' =
-            f.file_type.startsWith('image/')
+            lowerType.startsWith('image/')
               ? 'image'
-              : f.file_type.startsWith('video/')
+              : lowerType.startsWith('video/')
                 ? 'video'
-                : f.file_type.startsWith('audio/')
+                : lowerType.startsWith('audio/')
                   ? 'audio'
-                  : 'pdf';
+                  : lowerType === 'application/pdf' || lowerName.endsWith('.pdf')
+                    ? 'pdf'
+                    : 'pdf';
           return {
             id: f.id,
             kind,
             url: signed,
+            downloadUrl: appendDownloadParam(signed, f.file_name) ?? signed,
             caption: f.file_name,
-            mimeType: f.file_type,
+            mimeType: f.file_type || (kind === 'pdf' ? 'application/pdf' : 'application/octet-stream'),
             mediaRole: f.media_role,
           };
         })
@@ -746,12 +853,16 @@ export async function getPublicUnlockedDayFromSupabase(
     ).filter((item): item is NonNullable<typeof item> => item !== null);
 
     const data = surprise.content_data || {};
-    const letterText = typeof data.letterBody === 'string' ? data.letterBody : '';
-    const bodyParagraphs = letterText
-      ? letterText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-      : surprise.description
-        ? surprise.description.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-        : [];
+    const letterText = typeof data.letterBody === 'string' ? data.letterBody.trim() : '';
+    const descText = typeof surprise.description === 'string' ? surprise.description.trim() : '';
+
+    const primaryText = letterText || descText;
+    const bodyParagraphs = primaryText
+      ? primaryText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
+      : [];
+
+    const introDescription =
+      letterText && descText && descText !== letterText ? descText : undefined;
 
     const mappedType =
       surprise.content_type === 'special' ? 'mixed' : surprise.content_type;
@@ -765,12 +876,14 @@ export async function getPublicUnlockedDayFromSupabase(
       contentType: mappedType,
       title: surprise.title,
       subtitle: surprise.subtitle ?? undefined,
+      description: introDescription,
       bodyParagraphs,
-      signature: typeof data.signature === 'string' ? data.signature : undefined,
+      signature: typeof data.signature === 'string' && data.signature.trim() ? data.signature.trim() : undefined,
       contentData: data,
       mediaUrls,
     } as UnlockedDayDetailDTO;
-  } catch {
+  } catch (err) {
+    console.error(`[Supabase] Error cargando día público ${dayNumber}:`, err);
     return null;
   }
 }

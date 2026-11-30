@@ -73,6 +73,7 @@ export interface BogotaClockSnapshot {
 export interface CalendarOverviewResponse {
   clock: BogotaClockSnapshot;
   days: PublicDayCardDTO[];
+  sseSupported?: boolean;
 }
 
 export interface UnlockedDayDetailDTO {
@@ -84,13 +85,17 @@ export interface UnlockedDayDetailDTO {
   contentType: SurpriseContentType;
   title?: string;
   subtitle?: string;
+  description?: string;
   bodyParagraphs?: string[];
   signature?: string;
+  contentData?: Record<string, unknown>;
   mediaUrls?: Array<{
     id: string;
     kind: SurpriseMediaAsset['kind'];
     url: string;
+    downloadUrl?: string;
     caption?: string;
     mimeType: string;
+    mediaRole?: string;
   }>;
 }

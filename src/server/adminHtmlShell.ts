@@ -23,6 +23,11 @@ export function renderAdminHtmlShell(bootstrap: AdminBootstrapPayload): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#263B32" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23263B32'/%3E%3Cpath d='M32 14l4.4 13.6L50 32l-13.6 4.4L32 50l-4.4-13.6L14 32l13.6-4.4z' fill='%23C6A46F'/%3E%3C/svg%3E"
+    />
     <title>Panel de administración — M&amp;A</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />

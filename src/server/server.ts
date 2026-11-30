@@ -20,6 +20,7 @@ import {
   isRequestAuthenticated,
 } from './sessionToken.ts';
 import {
+  getPublicCalendarDaysMetaFromSupabase,
   getPublicUnlockedDayFromSupabase,
   getSupabaseStatusSummary,
   isSupabaseConfigured,
@@ -106,18 +107,49 @@ async function readJsonBody(req: IncomingMessage, maxBytes = 4096): Promise<unkn
   });
 }
 
-function buildCalendarOverview(): CalendarOverviewResponse {
-  const clock = getBogotaClockSnapshot();
-  const days: PublicDayCardDTO[] = CALENDAR_DAYS_2026.map((entry) => ({
-    day: entry.day,
-    dateLabel: entry.dateLabel,
-    state: getDayUnlockState(entry.day, clock),
-    cardIcon: entry.cardIcon,
-    specialMilestone: entry.specialMilestone,
-    isConfigured: entry.isConfigured,
-  }));
+function resolveDayStateWithMeta(
+  dayNumber: number,
+  clock: ReturnType<typeof getBogotaClockSnapshot>,
+  meta?: { unlockAt: string; hasSurprise: boolean }
+): PublicDayCardDTO['state'] {
+  if (meta?.unlockAt) {
+    const unlockMs = Date.parse(meta.unlockAt);
+    if (!Number.isNaN(unlockMs)) {
+      if (unlockMs > clock.serverTimestampMs) {
+        return 'locked';
+      }
+      if (clock.calendarPhase === 'december_active' && clock.day === dayNumber) {
+        return 'today';
+      }
+      return 'unlocked';
+    }
+  }
+  return getDayUnlockState(dayNumber, clock);
+}
 
-  return { clock, days };
+async function buildCalendarOverview(): Promise<CalendarOverviewResponse> {
+  const clock = getBogotaClockSnapshot();
+  const supabaseMeta = isSupabaseConfigured()
+    ? await getPublicCalendarDaysMetaFromSupabase()
+    : null;
+
+  const days: PublicDayCardDTO[] = CALENDAR_DAYS_2026.map((entry) => {
+    const meta = supabaseMeta?.get(entry.day);
+    return {
+      day: entry.day,
+      dateLabel: entry.dateLabel,
+      state: resolveDayStateWithMeta(entry.day, clock, meta),
+      cardIcon: entry.cardIcon,
+      specialMilestone: entry.specialMilestone,
+      isConfigured: Boolean(meta?.hasSurprise || entry.isConfigured),
+    };
+  });
+
+  return {
+    clock,
+    days,
+    sseSupported: !Boolean(process.env.VERCEL),
+  };
 }
 
 // ============================================================================
@@ -127,15 +159,17 @@ const sseClients = new Set<ServerResponse>();
 let midnightBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
 function scheduleNextBogotaMidnightBroadcast(): void {
+  if (process.env.VERCEL) return;
   if (midnightBroadcastTimer) {
     clearTimeout(midnightBroadcastTimer);
   }
   const clock = getBogotaClockSnapshot();
   const delayMs = Math.min(clock.msUntilNextMidnight + 250, 60 * 60 * 1000);
 
-  midnightBroadcastTimer = setTimeout(() => {
+  midnightBroadcastTimer = setTimeout(async () => {
     if (sseClients.size > 0) {
-      const payload = JSON.stringify(buildCalendarOverview());
+      const overview = await buildCalendarOverview();
+      const payload = JSON.stringify(overview);
       for (const client of sseClients) {
         try {
           client.write(`event: calendar-sync\ndata: ${payload}\n\n`);
@@ -148,7 +182,9 @@ function scheduleNextBogotaMidnightBroadcast(): void {
   }, delayMs);
 }
 
-scheduleNextBogotaMidnightBroadcast();
+if (!process.env.VERCEL) {
+  scheduleNextBogotaMidnightBroadcast();
+}
 
 async function handleApiRequest(
   req: IncomingMessage,
@@ -273,19 +309,28 @@ async function handleApiRequest(
 
     // 4. GET /api/calendar
     if (pathname === '/api/calendar' && req.method === 'GET') {
-      sendJson(res, 200, buildCalendarOverview());
+      const overview = await buildCalendarOverview();
+      sendJson(res, 200, overview);
       return;
     }
 
-    // 5. GET /api/calendar/stream (SSE para desbloqueo automático en vivo)
+    // 5. GET /api/calendar/stream (SSE para desbloqueo automático en vivo en servidor persistente)
     if (pathname === '/api/calendar/stream' && req.method === 'GET') {
       setCommonSecurityHeaders(res);
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'private, no-cache, no-transform',
-        Connection: 'keep-alive',
+        Connection: process.env.VERCEL ? 'close' : 'keep-alive',
       });
-      res.write(`event: calendar-sync\ndata: ${JSON.stringify(buildCalendarOverview())}\n\n`);
+      const overview = await buildCalendarOverview();
+      res.write(`event: calendar-sync\ndata: ${JSON.stringify(overview)}\n\n`);
+
+      // En Vercel Serverless cerramos limpiamente para evitar 504 FUNCTION_INVOCATION_TIMEOUT
+      if (process.env.VERCEL) {
+        res.end();
+        return;
+      }
+
       sseClients.add(res);
 
       const keepAlive = setInterval(() => {
@@ -315,7 +360,11 @@ async function handleApiRequest(
       }
 
       const clock = getBogotaClockSnapshot();
-      const state = getDayUnlockState(dayNumber, clock);
+      const supabaseMeta = isSupabaseConfigured()
+        ? await getPublicCalendarDaysMetaFromSupabase()
+        : null;
+      const state = resolveDayStateWithMeta(dayNumber, clock, supabaseMeta?.get(dayNumber));
+
       if (state === 'locked') {
         sendJson(res, 403, {
           code: 'DAY_LOCKED',
@@ -325,7 +374,7 @@ async function handleApiRequest(
       }
 
       // Si Supabase está configurado, entregar la sorpresa publicada/programada
-      // verificada en el servidor con URLs firmadas temporales
+      // verificada en el servidor con URLs firmadas temporales (1 hora) y enlace de descarga real
       if (isSupabaseConfigured()) {
         const supabaseDetail = await getPublicUnlockedDayFromSupabase(dayNumber, clock);
         if (supabaseDetail) {
@@ -555,6 +604,19 @@ export async function handleAppRequest(
 }
 
 export const server = http.createServer(handleAppRequest);
+
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
+  server.listen(PORT, () => {
+    const configured = isServerAuthConfigured();
+    const bogotaNow = getBogotaClockSnapshot();
+    console.log(`\n✦ María y Ángel: una Navidad juntos`);
+    console.log(`  Servidor activo en: http://localhost:${PORT}`);
+    console.log(`  Hora oficial (America/Bogota): ${bogotaNow.bogotaIso}`);
+    console.log(
+      `  Autenticación configurada: ${configured ? 'Sí (HttpOnly + scrypt)' : 'Pendiente (.env.local)'}\n`
+    );
+  });
+}
 
 export default async function handler(
   req: IncomingMessage,

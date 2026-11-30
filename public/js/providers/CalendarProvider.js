@@ -214,7 +214,9 @@ export class CalendarProvider {
 
       const data = await res.json();
       this.applyOverviewPayload(data);
-      this.connectRealtimeStream();
+      if (data.sseSupported !== false) {
+        this.connectRealtimeStream();
+      }
     } catch {
       this.state.isLoadingCalendar = false;
       this.state.calendarError =

@@ -16,6 +16,7 @@ import {
 } from './fileValidation.ts';
 import {
   authenticateAdminWithSupabase,
+  createSignedUploadUrl,
   deleteAdminDaySurprise,
   deleteAdminFileById,
   getAdminDashboardData,
@@ -360,7 +361,104 @@ export async function handleAdminApiRequest(
       return;
     }
 
-    // 8. POST /api/admin/files/upload
+    // 8a. POST /api/admin/files/upload-init (carga directa a Supabase Storage — sin límite de 4.5 MB en Vercel)
+    if (pathname === '/api/admin/files/upload-init' && req.method === 'POST') {
+      const body = (await readJsonBody(req, 16_384)) as Record<string, unknown>;
+      const rawDay = Number(body.dayNumber);
+      if (!Number.isInteger(rawDay) || rawDay < 1 || rawDay > 31) {
+        sendJson(res, 400, { error: 'Día de calendario inválido para adjuntar archivo.' });
+        return;
+      }
+
+      const rawFileName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+      const mimeType = typeof body.mimeType === 'string' ? body.mimeType : '';
+      const sizeBytes = Number(body.sizeBytes || 0);
+      const mediaRole = sanitizeMediaRole(body.mediaRole);
+
+      const validation = validateUploadedFile({
+        fileName: rawFileName,
+        mimeType,
+        sizeBytes,
+      });
+
+      if (!validation.ok) {
+        sendJson(res, 400, { error: validation.error });
+        return;
+      }
+
+      const storagePath = buildStorageObjectPath(rawDay, validation.safeFileName);
+      const { signedUploadUrl, token } = await createSignedUploadUrl({
+        bucket: validation.bucket,
+        storagePath,
+      });
+
+      sendJson(res, 200, {
+        signedUploadUrl,
+        token,
+        bucket: validation.bucket,
+        storagePath,
+        safeFileName: validation.safeFileName,
+        fileName: rawFileName,
+        canonicalMimeType: validation.canonicalMimeType,
+        mediaRole,
+      });
+      return;
+    }
+
+    // 8b. POST /api/admin/files/upload-complete (registra en BD tras subida directa a Storage)
+    if (pathname === '/api/admin/files/upload-complete' && req.method === 'POST') {
+      const body = (await readJsonBody(req, 16_384)) as Record<string, unknown>;
+      const rawDay = Number(body.dayNumber);
+      if (!Number.isInteger(rawDay) || rawDay < 1 || rawDay > 31) {
+        sendJson(res, 400, { error: 'Día de calendario inválido.' });
+        return;
+      }
+
+      const bucket = body.bucket;
+      const storagePath = typeof body.storagePath === 'string' ? body.storagePath.trim() : '';
+      const fileName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+      const fileType = typeof body.fileType === 'string' ? body.fileType.trim() : '';
+      const fileSize = Number(body.fileSize || 0);
+      const mediaRole = sanitizeMediaRole(body.mediaRole);
+
+      if (
+        (bucket !== 'surprise-media' && bucket !== 'surprise-documents') ||
+        !storagePath ||
+        storagePath.includes('..') ||
+        !fileName ||
+        fileSize <= 0
+      ) {
+        sendJson(res, 400, { error: 'Metadatos de archivo incompletos o inválidos.' });
+        return;
+      }
+
+      const validation = validateUploadedFile({
+        fileName,
+        mimeType: fileType,
+        sizeBytes: fileSize,
+      });
+      if (!validation.ok || validation.bucket !== bucket) {
+        sendJson(res, 400, {
+          error: !validation.ok ? validation.error : 'Bucket no coincide con el tipo de archivo.',
+        });
+        return;
+      }
+
+      const record = await registerUploadedSurpriseFile({
+        dayNumber: rawDay,
+        bucket,
+        storagePath,
+        fileName,
+        fileType: validation.canonicalMimeType,
+        fileSize,
+        mediaRole,
+      });
+
+      sendJson(res, 201, { file: record });
+      return;
+    }
+
+    // 8c. POST /api/admin/files/upload (respaldo directo vía servidor para archivos pequeños <= 4 MB)
     if (pathname === '/api/admin/files/upload' && req.method === 'POST') {
       const rawDay = Number(req.headers['x-day-number']);
       if (!Number.isInteger(rawDay) || rawDay < 1 || rawDay > 31) {
@@ -414,7 +512,7 @@ export async function handleAdminApiRequest(
         bucket: validation.bucket,
         storagePath,
         buffer: fileBuffer,
-        contentType: mimeType.split(';')[0].trim(),
+        contentType: validation.canonicalMimeType,
       });
 
       const record = await registerUploadedSurpriseFile({
@@ -422,7 +520,7 @@ export async function handleAdminApiRequest(
         bucket: validation.bucket,
         storagePath,
         fileName: rawFileName,
-        fileType: mimeType.split(';')[0].trim(),
+        fileType: validation.canonicalMimeType,
         fileSize: fileBuffer.byteLength,
         mediaRole,
       });

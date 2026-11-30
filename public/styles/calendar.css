@@ -456,11 +456,46 @@
   gap: 1rem;
 }
 
+.surprise-modal--night {
+  background: linear-gradient(155deg, var(--color-verde-noche), var(--color-negro-calido));
+  color: var(--color-marfil);
+}
+
+.surprise-modal--night .surprise-modal__title,
+.surprise-modal--night .surprise-modal__signature {
+  color: var(--color-oro-champan);
+}
+
+.surprise-modal--night .surprise-modal__subtitle,
+.surprise-modal--night .surprise-modal__date,
+.surprise-modal--night .surprise-modal__paragraph,
+.surprise-modal--night .surprise-modal__dedication {
+  color: var(--color-marfil);
+}
+
+.surprise-modal--night .surprise-modal__coupon-item {
+  color: var(--color-negro-calido);
+}
+
+.surprise-modal--night .surprise-modal__coupon-note {
+  color: var(--marfil-86);
+}
+
+.surprise-modal__dedication {
+  font-family: var(--font-sans);
+  font-size: 0.96rem;
+  font-style: italic;
+  line-height: 1.65;
+  color: var(--negro-calido-80);
+  white-space: pre-line;
+}
+
 .surprise-modal__paragraph {
   font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.75;
   color: var(--color-negro-calido);
+  white-space: pre-line;
 }
 
 .surprise-modal__signature {
@@ -553,19 +588,85 @@
   font-weight: 500;
 }
 
+.surprise-modal__media-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  background: rgba(243, 235, 221, 0.72);
+  border-top: 1px solid var(--oro-champan-35);
+}
+
+.surprise-modal__media-footer--inline {
+  background: transparent;
+  border-top: none;
+  padding: 0.55rem 0.1rem 0;
+}
+
+.surprise-modal__media-name {
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  color: var(--color-verde-noche);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 65%;
+}
+
+.surprise-modal--night .surprise-modal__media-footer--inline .surprise-modal__media-name {
+  color: var(--color-marfil);
+}
+
+.surprise-modal__media-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--oro-champan-85);
+  background: var(--color-marfil);
+  color: var(--color-borgona);
+  text-decoration: none;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  transition:
+    background-color var(--duration-fast) var(--ease-delicate),
+    color var(--duration-fast) var(--ease-delicate),
+    transform var(--duration-fast) var(--ease-delicate);
+}
+
+.surprise-modal__media-download:hover {
+  background: var(--color-borgona);
+  color: var(--color-marfil);
+  transform: translateY(-1px);
+}
+
+.surprise-modal__pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .surprise-modal__pdf-action {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 1.1rem;
+  gap: 0.45rem;
+  padding: 0.55rem 1.05rem;
   border-radius: var(--radius-sm);
   background: var(--color-borgona);
   color: var(--color-marfil);
   text-decoration: none;
   font-family: var(--font-sans);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 500;
-  transition: transform var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    transform var(--duration-fast) var(--ease-delicate),
+    background-color var(--duration-fast) var(--ease-delicate),
+    box-shadow var(--duration-fast) var(--ease-delicate);
   box-shadow: 0 4px 12px rgba(120, 52, 65, 0.25);
 }
 
@@ -573,6 +674,26 @@
   background: #642B36;
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(120, 52, 65, 0.35);
+}
+
+.surprise-modal__pdf-action--secondary {
+  background: var(--color-marfil);
+  color: var(--color-verde-noche);
+  border: 1px solid var(--oro-champan-85);
+  box-shadow: none;
+}
+
+.surprise-modal__pdf-action--secondary:hover {
+  background: var(--color-verde-noche);
+  color: var(--color-marfil);
+  box-shadow: 0 4px 12px rgba(38, 59, 50, 0.22);
+}
+
+.surprise-modal__coupon-note {
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--negro-calido-62);
 }
 
 .surprise-modal__pdf-link {
@@ -614,5 +735,19 @@
 
   .surprise-modal__date {
     display: none;
+  }
+
+  .surprise-modal__pdf-viewer-wrap {
+    height: 360px;
+    max-height: 50vh;
+  }
+
+  .surprise-modal__pdf-actions {
+    width: 100%;
+  }
+
+  .surprise-modal__pdf-action {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }
