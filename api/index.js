@@ -689,7 +689,37 @@ async function createSignedStorageUrl(bucket, storagePath, expiresInSeconds = 60
     return null;
   }
 }
+async function ensureBucketExists(bucket) {
+  const { url, serviceRoleKey } = getSupabaseEnv();
+  try {
+    const checkRes = await fetch(`${url}/storage/v1/bucket/${encodeURIComponent(bucket)}`, {
+      method: "GET",
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`
+      }
+    });
+    if (checkRes.status === 404) {
+      await fetch(`${url}/storage/v1/bucket`, {
+        method: "POST",
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          id: bucket,
+          name: bucket,
+          public: false,
+          file_size_limit: bucket === "surprise-documents" ? 26214400 : 104857600
+        })
+      });
+    }
+  } catch {
+  }
+}
 async function uploadBufferToSupabaseStorage(params) {
+  await ensureBucketExists(params.bucket);
   const { url, serviceRoleKey } = getSupabaseEnv();
   if (params.buffer.byteLength > TUS_CHUNK_THRESHOLD_BYTES) {
     const metadataHeader = [
@@ -1398,8 +1428,9 @@ async function handleAdminApiRequest(req, res, pathname) {
     sendJson(res, 404, { error: "Endpoint administrativo no encontrado." });
   } catch (err) {
     console.error("Error en API de administraci\xF3n:", err);
+    const details = err instanceof Error ? err.message : String(err);
     sendJson(res, 500, {
-      error: "Ocurri\xF3 un error al comunicarse con Supabase. Revisa la configuraci\xF3n y migraciones."
+      error: `Error en Supabase: ${details}`
     });
   }
 }

@@ -248,6 +248,40 @@ export async function createSignedStorageUrl(
 }
 
 /**
+ * Asegura que el bucket exista en Supabase Storage con sus permisos antes de subir.
+ */
+async function ensureBucketExists(bucket: StorageBucketName): Promise<void> {
+  const { url, serviceRoleKey } = getSupabaseEnv();
+  try {
+    const checkRes = await fetch(`${url}/storage/v1/bucket/${encodeURIComponent(bucket)}`, {
+      method: 'GET',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+    });
+    if (checkRes.status === 404) {
+      await fetch(`${url}/storage/v1/bucket`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: bucket,
+          name: bucket,
+          public: false,
+          file_size_limit: bucket === 'surprise-documents' ? 26214400 : 104857600,
+        }),
+      });
+    }
+  } catch {
+    // Si la verificación falla, intentamos la subida de todas formas
+  }
+}
+
+/**
  * Subida protegida a Supabase Storage.
  * Usa carga directa para archivos <= 6 MB y carga reanudable por partes (TUS)
  * para archivos grandes (> 6 MB).
@@ -258,6 +292,7 @@ export async function uploadBufferToSupabaseStorage(params: {
   buffer: Buffer;
   contentType: string;
 }): Promise<void> {
+  await ensureBucketExists(params.bucket);
   const { url, serviceRoleKey } = getSupabaseEnv();
 
   if (params.buffer.byteLength > TUS_CHUNK_THRESHOLD_BYTES) {

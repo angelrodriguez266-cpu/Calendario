@@ -447,8 +447,9 @@ export async function handleAdminApiRequest(
     sendJson(res, 404, { error: 'Endpoint administrativo no encontrado.' });
   } catch (err) {
     console.error('Error en API de administración:', err);
+    const details = err instanceof Error ? err.message : String(err);
     sendJson(res, 500, {
-      error: 'Ocurrió un error al comunicarse con Supabase. Revisa la configuración y migraciones.',
+      error: `Error en Supabase: ${details}`,
     });
   }
 }
