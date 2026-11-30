@@ -42,19 +42,40 @@ export function openSurprisePreviewModal({
 
   const mediaHtml = (files || [])
     .map((file) => {
-      const url = file.signed_url || file.previewUrl || '';
+      const url = file.signed_url || file.previewUrl || file.url || '';
       if (!url) return '';
-      if ((file.file_type || '').startsWith('image/')) {
-        return `<figure style="margin:0.85rem 0;border-radius:10px;overflow:hidden;border:1px solid var(--oro-champan-55);"><img src="${escapeHtml(url)}" alt="${escapeHtml(file.file_name)}" style="width:100%;max-height:360px;object-fit:cover;display:block;" /></figure>`;
+      const fileType = (file.file_type || file.mime_type || file.mimeType || file.type || '').toLowerCase();
+      const fileName = (file.file_name || file.original_filename || file.caption || file.name || '').toLowerCase();
+      const isPdf = fileType === 'application/pdf' || fileName.endsWith('.pdf') || url.toLowerCase().includes('.pdf');
+      const displayName = file.file_name || file.original_filename || file.caption || file.name || 'documento.pdf';
+
+      if (fileType.startsWith('image/')) {
+        return `<figure style="margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);box-shadow:0 8px 24px rgba(41,39,36,0.12);"><img src="${escapeHtml(url)}" alt="${escapeHtml(displayName)}" style="width:100%;max-height:420px;object-fit:cover;display:block;" /></figure>`;
       }
-      if ((file.file_type || '').startsWith('video/')) {
-        return `<div style="margin:0.85rem 0;border-radius:10px;overflow:hidden;border:1px solid var(--oro-champan-55);"><video controls style="width:100%;display:block;max-height:360px;"><source src="${escapeHtml(url)}" type="${escapeHtml(file.file_type)}" /></video></div>`;
+      if (fileType.startsWith('video/')) {
+        return `<div style="margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);box-shadow:0 8px 24px rgba(41,39,36,0.12);"><video controls style="width:100%;display:block;max-height:420px;"><source src="${escapeHtml(url)}" type="${escapeHtml(fileType || 'video/mp4')}" /></video></div>`;
       }
-      if ((file.file_type || '').startsWith('audio/')) {
-        return `<div style="margin:0.85rem 0;padding:0.8rem;border-radius:10px;background:rgba(38,59,50,0.08);border:1px solid rgba(38,59,50,0.2);"><audio controls style="width:100%;"><source src="${escapeHtml(url)}" type="${escapeHtml(file.file_type)}" /></audio></div>`;
+      if (fileType.startsWith('audio/')) {
+        return `<div style="margin:1rem 0;padding:1rem;border-radius:12px;background:rgba(38,59,50,0.08);border:1px solid rgba(38,59,50,0.22);"><audio controls style="width:100%;"><source src="${escapeHtml(url)}" type="${escapeHtml(fileType || 'audio/mpeg')}" /></audio></div>`;
       }
-      if (file.file_type === 'application/pdf') {
-        return `<div style="margin:0.85rem 0;"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--primary admin-btn--sm">${lucide.fileText}<span>Descargar ${escapeHtml(file.file_name)}</span></a></div>`;
+      if (isPdf) {
+        return `
+          <div class="surprise-modal__pdf-container" style="margin:1.2rem 0;display:flex;flex-direction:column;gap:0.75rem;width:100%;">
+            <div style="width:100%;height:460px;border-radius:12px;overflow:hidden;border:1px solid var(--oro-champan-55);background:#FAF7F2;box-shadow:0 6px 20px rgba(41,39,36,0.08);">
+              <iframe src="${escapeHtml(url)}#toolbar=1&navpanes=0" title="${escapeHtml(displayName)}" style="width:100%;height:100%;border:none;display:block;"></iframe>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;padding:0.75rem 1rem;background:rgba(243,235,221,0.65);border-radius:10px;border:1px solid var(--oro-champan-55);">
+              <div style="display:flex;align-items:center;gap:0.5rem;color:var(--color-verde-noche);font-size:0.9rem;font-weight:500;">
+                ${lucide.fileText}
+                <span>${escapeHtml(displayName)}</span>
+              </div>
+              <a href="${escapeHtml(url)}" target="_blank" download="${escapeHtml(displayName)}" rel="noopener noreferrer" class="admin-btn admin-btn--primary admin-btn--sm" style="display:inline-flex;align-items:center;gap:0.4rem;text-decoration:none;">
+                ${lucide.download}
+                <span>Descargar carta en PDF</span>
+              </a>
+            </div>
+          </div>
+        `;
       }
       return '';
     })

@@ -289,11 +289,37 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
                 </div>
               `;
             }
-            if (asset.kind === 'pdf') {
+            if (asset.kind === 'pdf' || (asset.mimeType === 'application/pdf') || (asset.url && asset.url.toLowerCase().includes('.pdf'))) {
               return `
-                <a href="${escapeHtml(asset.url)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__pdf-link">
-                  Descargar documento (${escapeHtml(asset.caption || 'PDF')})
-                </a>
+                <div class="surprise-modal__pdf-container">
+                  <div class="surprise-modal__pdf-viewer-wrap">
+                    <iframe
+                      src="${escapeHtml(asset.url)}#toolbar=1&navpanes=0"
+                      title="${escapeHtml(asset.caption || 'Carta en PDF')}"
+                      class="surprise-modal__pdf-iframe"
+                    ></iframe>
+                  </div>
+                  <div class="surprise-modal__pdf-bar">
+                    <span class="surprise-modal__pdf-title">
+                      ${renderDayThematicIconSvg('letter', { size: 18 })}
+                      <span>${escapeHtml(asset.caption || 'Nuestra carta especial en PDF')}</span>
+                    </span>
+                    <a
+                      href="${escapeHtml(asset.url)}"
+                      target="_blank"
+                      download="${escapeHtml(asset.caption || 'Carta-Maria-y-Angel.pdf')}"
+                      rel="noopener noreferrer"
+                      class="surprise-modal__pdf-action"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                      </svg>
+                      <span>Descargar o abrir PDF</span>
+                    </a>
+                  </div>
+                </div>
               `;
             }
             return '';

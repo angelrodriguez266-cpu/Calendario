@@ -506,8 +506,21 @@ export async function mountSurpriseEditor(
       renderEditor();
     });
 
-    previewBtn?.addEventListener('click', () => {
+    previewBtn?.addEventListener('click', async () => {
       syncFormStateFromDom();
+
+      // Si no hay archivos en memoria o queremos asegurar URLs firmadas frescas, consultamos el estado actual
+      let filesForPreview = [...currentFiles];
+      try {
+        const checkRes = await adminFetchJson(`/api/admin/surprises/${formState.dayNumber}`);
+        if (checkRes.ok && Array.isArray(checkRes.data?.files) && checkRes.data.files.length > 0) {
+          filesForPreview = checkRes.data.files;
+          currentFiles = [...checkRes.data.files];
+        }
+      } catch {
+        // En caso de fallo de red, usamos currentFiles local
+      }
+
       openSurprisePreviewModal({
         dayNumber: formState.dayNumber,
         title: formState.title,
@@ -515,7 +528,7 @@ export async function mountSurpriseEditor(
         description: formState.description,
         contentType: formState.contentType,
         contentData: formState.contentData,
-        files: currentFiles,
+        files: filesForPreview,
       });
     });
 
