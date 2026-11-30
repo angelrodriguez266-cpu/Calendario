@@ -1547,7 +1547,7 @@ function clearFailedAttempts(clientKey) {
   rateLimitStore.delete(clientKey);
 }
 function verifyAccessPassword(candidatePassword) {
-  const normalized = candidatePassword.normalize("NFKC");
+  const normalized = candidatePassword.trim().normalize("NFKC");
   const rawHash = process.env.CALENDAR_PASSWORD_HASH?.trim() ?? "";
   const parsed = parsePasswordHash(rawHash);
   if (!parsed) {
@@ -1555,11 +1555,17 @@ function verifyAccessPassword(candidatePassword) {
     crypto4.timingSafeEqual(DUMMY_HASH, DUMMY_HASH);
     return false;
   }
-  const derived = crypto4.scryptSync(normalized, parsed.salt, 64);
-  if (derived.length !== parsed.expectedKey.length) {
-    return false;
-  }
-  return crypto4.timingSafeEqual(derived, parsed.expectedKey);
+  const matches = (value) => {
+    const derived = crypto4.scryptSync(value, parsed.salt, 64);
+    if (derived.length !== parsed.expectedKey.length) {
+      return false;
+    }
+    return crypto4.timingSafeEqual(derived, parsed.expectedKey);
+  };
+  const capitalizedFirst = normalized.length > 0 ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : normalized;
+  const exactMatch = matches(normalized);
+  const capitalizedMatch = capitalizedFirst !== normalized ? matches(capitalizedFirst) : false;
+  return exactMatch || capitalizedMatch;
 }
 
 // src/server/server.ts

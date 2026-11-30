@@ -89,7 +89,7 @@ export function clearFailedAttempts(clientKey: string): void {
 }
 
 export function verifyAccessPassword(candidatePassword: string): boolean {
-  const normalized = candidatePassword.normalize('NFKC');
+  const normalized = candidatePassword.trim().normalize('NFKC');
   const rawHash = process.env.CALENDAR_PASSWORD_HASH?.trim() ?? '';
   const parsed = parsePasswordHash(rawHash);
 
@@ -99,10 +99,23 @@ export function verifyAccessPassword(candidatePassword: string): boolean {
     return false;
   }
 
-  const derived = crypto.scryptSync(normalized, parsed.salt, 64);
-  if (derived.length !== parsed.expectedKey.length) {
-    return false;
-  }
+  const matches = (value: string): boolean => {
+    const derived = crypto.scryptSync(value, parsed.salt, 64);
+    if (derived.length !== parsed.expectedKey.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(derived, parsed.expectedKey);
+  };
 
-  return crypto.timingSafeEqual(derived, parsed.expectedKey);
+  // Acepta tanto la clave exacta (ej. "Adillita") como con inicial minúscula (ej. "adillita")
+  const capitalizedFirst =
+    normalized.length > 0
+      ? normalized.charAt(0).toUpperCase() + normalized.slice(1)
+      : normalized;
+
+  const exactMatch = matches(normalized);
+  const capitalizedMatch =
+    capitalizedFirst !== normalized ? matches(capitalizedFirst) : false;
+
+  return exactMatch || capitalizedMatch;
 }
