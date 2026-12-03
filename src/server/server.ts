@@ -24,6 +24,7 @@ import {
   getPublicUnlockedDayFromSupabase,
   getSupabaseStatusSummary,
   isSupabaseConfigured,
+  redeemPublicCouponInSupabase,
   verifyAdminAuthorizationInDb,
 } from './supabaseClient.ts';
 import type {
@@ -404,6 +405,43 @@ async function handleApiRequest(
       };
 
       sendJson(res, 200, detail);
+      return;
+    }
+
+    // 6b. POST /api/calendar/:day/redeem-coupon (elección exclusiva de 1 de 2 cupones)
+    const redeemMatch = pathname.match(/^\/api\/calendar\/(\d{1,2})\/redeem-coupon$/);
+    if (redeemMatch && req.method === 'POST') {
+      const dayNumber = Number(redeemMatch[1]);
+      if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31) {
+        sendJson(res, 404, { error: 'Día fuera del rango del calendario (1–31).' });
+        return;
+      }
+
+      let body: { couponId?: unknown };
+      try {
+        body = (await readJsonBody(req, 4096)) as { couponId?: unknown };
+      } catch {
+        sendJson(res, 400, { error: 'Solicitud inválida.' });
+        return;
+      }
+
+      const couponId =
+        body.couponId === 'coupon_1' || body.couponId === 'coupon_2'
+          ? body.couponId
+          : null;
+      if (!couponId) {
+        sendJson(res, 400, { error: 'Debes seleccionar uno de los cupones disponibles.' });
+        return;
+      }
+
+      const clock = getBogotaClockSnapshot();
+      const result = await redeemPublicCouponInSupabase(dayNumber, couponId, clock);
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error });
+        return;
+      }
+
+      sendJson(res, 200, result.detail);
       return;
     }
 

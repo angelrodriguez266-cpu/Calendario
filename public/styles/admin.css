@@ -871,4 +871,107 @@
   .editor-grid {
     grid-template-columns: 1fr;
   }
+
+  .coupon-builder-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Constructor de 2 cupones exclusivos */
+.coupon-choice-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--oro-champan-85);
+  background: rgba(38, 59, 50, 0.06);
+  font-size: 0.88rem;
+  color: var(--color-verde-noche);
+}
+
+.coupon-builder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.coupon-builder-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.05rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--oro-champan-55);
+  background: rgba(243, 235, 221, 0.55);
+}
+
+.coupon-builder-card--selected {
+  border-color: var(--color-borgona);
+  box-shadow: 0 0 0 1px rgba(120, 52, 65, 0.25);
+}
+
+.coupon-builder-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.coupon-builder-card__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.05rem;
+  color: var(--color-borgona);
+}
+
+.coupon-file-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--oro-champan-55);
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.coupon-file-pill__info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--color-verde-noche);
+}
+
+.coupon-file-pill__name {
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.coupon-file-pill__size {
+  font-size: 0.73rem;
+  color: var(--negro-calido-62);
+}
+
+.coupon-file-pill__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.coupon-upload-status {
+  font-size: 0.78rem;
+  color: var(--color-borgona);
+  margin-top: 0.25rem;
 }

@@ -22,6 +22,8 @@ export class CalendarProvider {
       selectedDayDetail: null,
       isLoadingDayDetail: false,
       dayDetailError: null,
+      isRedeemingCoupon: false,
+      redeemCouponError: null,
       visitedDays: this.loadVisitedDays(),
       newlyUnlockedDay: null,
     };
@@ -270,10 +272,54 @@ export class CalendarProvider {
     }
   }
 
+  async redeemCoupon(dayNumber, couponId) {
+    if (this.state.isRedeemingCoupon) return;
+    this.state.isRedeemingCoupon = true;
+    this.state.redeemCouponError = null;
+    this.emit();
+
+    try {
+      const res = await fetch(`/api/calendar/${dayNumber}/redeem-coupon`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ couponId }),
+      });
+
+      if (res.status === 401) {
+        this.state.isRedeemingCoupon = false;
+        await this.authProvider.logout();
+        return;
+      }
+
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        this.state.isRedeemingCoupon = false;
+        this.state.redeemCouponError =
+          payload.error || 'No fue posible confirmar tu cupón en este momento.';
+        this.emit();
+        return;
+      }
+
+      this.state.isRedeemingCoupon = false;
+      this.state.redeemCouponError = null;
+      this.state.selectedDayDetail = payload;
+      this.emit();
+    } catch {
+      this.state.isRedeemingCoupon = false;
+      this.state.redeemCouponError =
+        'Error de conexión al confirmar tu cupón. Inténtalo nuevamente.';
+      this.emit();
+    }
+  }
+
   closeDaySurprise() {
     if (!this.state.selectedDayDetail && !this.state.dayDetailError) return;
     this.state.selectedDayDetail = null;
     this.state.dayDetailError = null;
+    this.state.isRedeemingCoupon = false;
+    this.state.redeemCouponError = null;
     this.emit();
   }
 }

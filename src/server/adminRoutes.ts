@@ -26,6 +26,7 @@ import {
   listAllAdminCalendarDays,
   listAllAdminMediaFiles,
   registerUploadedSurpriseFile,
+  resetAdminCouponSelection,
   uploadBufferToSupabaseStorage,
   upsertAdminDaySurprise,
   verifyAdminAuthorizationInDb,
@@ -352,6 +353,19 @@ export async function handleAdminApiRequest(
         sendJson(res, 200, { deleted: true, day_number: dayNumber });
         return;
       }
+    }
+
+    // 6b. POST /api/admin/surprises/:day/reset-coupon
+    const resetCouponMatch = pathname.match(/^\/api\/admin\/surprises\/(\d{1,2})\/reset-coupon$/);
+    if (resetCouponMatch && req.method === 'POST') {
+      const dayNumber = Number(resetCouponMatch[1]);
+      if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31) {
+        sendJson(res, 400, { error: 'Número de día inválido.' });
+        return;
+      }
+      const updated = await resetAdminCouponSelection(dayNumber);
+      sendJson(res, 200, updated ?? { reset: true });
+      return;
     }
 
     // 7. GET /api/admin/files

@@ -99,7 +99,7 @@ export async function mountAdminCoupons(container, { onEditDay }) {
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">Cupones de experiencia</h1>
-        <p class="admin-page-subtitle">Sección preparada para el sistema de selección de experiencias y emisión de cupones en PDF.</p>
+        <p class="admin-page-subtitle">Cada día de cupón ofrece 2 opciones exclusivas: al elegir uno, María descarga su archivo y el otro se bloquea automáticamente.</p>
       </div>
     </div>
 
@@ -111,20 +111,53 @@ export async function mountAdminCoupons(container, { onEditDay }) {
           : `
             <div class="admin-days-list">
               ${couponDays
-                .map(
-                  (d) => `
+                .map((d) => {
+                  const data = d.surprise?.content_data || {};
+                  const coupons = Array.isArray(data.coupons) ? data.coupons : [];
+                  const selectedId = data.selectedCouponId || null;
+                  const chosen = coupons.find((c) => c.id === selectedId);
+                  return `
                     <article class="admin-day-row">
                       <div class="admin-day-row__head">
                         <span class="admin-day-row__badge">Día ${d.day_number}</span>
                         <span class="status-pill status-pill--${d.display_status}">${d.display_status}</span>
                       </div>
                       <div class="admin-day-row__title">${escapeHtml(d.surprise.title)}</div>
+                      ${
+                        coupons.length > 0
+                          ? `
+                            <div style="display:grid;gap:0.35rem;font-size:0.84rem;color:var(--negro-calido-80);">
+                              ${coupons
+                                .map((c, idx) => {
+                                  const isChosen = selectedId === c.id;
+                                  const isBlocked = Boolean(selectedId && !isChosen);
+                                  return `
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;">
+                                      <span><strong>Cupón ${idx + 1}:</strong> ${escapeHtml(c.title || 'Sin título')} ${c.fileId ? '· Archivo listo' : '· Sin archivo'}</span>
+                                      ${
+                                        isChosen
+                                          ? '<span class="status-pill status-pill--published">Elegido</span>'
+                                          : isBlocked
+                                            ? '<span class="status-pill status-pill--draft">Bloqueado</span>'
+                                            : ''
+                                      }
+                                    </div>
+                                  `;
+                                })
+                                .join('')}
+                            </div>
+                          `
+                          : ''
+                      }
+                      <div class="admin-day-row__meta">
+                        <span>${chosen ? `María eligió: ${escapeHtml(chosen.title)}` : 'Pendiente de elección por María'}</span>
+                      </div>
                       <button type="button" class="admin-btn admin-btn--secondary admin-btn--sm" data-coupon-edit="${d.day_number}">
-                        ${lucide.edit}<span>Editar cupón</span>
+                        ${lucide.edit}<span>Editar cupones</span>
                       </button>
                     </article>
-                  `
-                )
+                  `;
+                })
                 .join('')}
             </div>
           `

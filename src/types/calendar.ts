@@ -76,6 +76,21 @@ export interface CalendarOverviewResponse {
   sseSupported?: boolean;
 }
 
+export interface PublicCouponChoiceDTO {
+  id: 'coupon_1' | 'coupon_2';
+  title: string;
+  description?: string;
+  hasFile: boolean;
+  fileName?: string;
+  fileKind?: 'image' | 'video' | 'audio' | 'pdf';
+  mimeType?: string;
+  /** Solo presente si este cupón fue el elegido por María */
+  url?: string | null;
+  /** Solo presente si este cupón fue el elegido por María (descarga forzada) */
+  downloadUrl?: string | null;
+  status: 'available' | 'selected' | 'locked';
+}
+
 export interface UnlockedDayDetailDTO {
   day: number;
   dateLabel: string;
@@ -89,6 +104,12 @@ export interface UnlockedDayDetailDTO {
   bodyParagraphs?: string[];
   signature?: string;
   contentData?: Record<string, unknown>;
+  couponChoice?: {
+    coupons: PublicCouponChoiceDTO[];
+    selectedCouponId: 'coupon_1' | 'coupon_2' | null;
+    selectedAt: string | null;
+    redemptionNote?: string;
+  };
   mediaUrls?: Array<{
     id: string;
     kind: SurpriseMediaAsset['kind'];

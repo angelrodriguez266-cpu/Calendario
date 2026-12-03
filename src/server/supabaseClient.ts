@@ -11,7 +11,11 @@ import type {
   SurpriseRow,
   SurpriseStatus,
 } from '../types/admin.ts';
-import type { BogotaClockSnapshot, UnlockedDayDetailDTO } from '../types/calendar.ts';
+import type {
+  BogotaClockSnapshot,
+  PublicCouponChoiceDTO,
+  UnlockedDayDetailDTO,
+} from '../types/calendar.ts';
 
 const TUS_CHUNK_THRESHOLD_BYTES = 6 * 1024 * 1024; // 6 MB -> carga reanudable/por partes
 const TUS_CHUNK_SIZE_BYTES = 2 * 1024 * 1024;
@@ -614,13 +618,25 @@ export async function upsertAdminDaySurprise(input: {
     `surprises?calendar_day_id=eq.${encodeURIComponent(day.id)}&select=*`
   );
 
+  const prevData = (existing?.[0]?.content_data || {}) as Record<string, unknown>;
+  const mergedContentData: Record<string, unknown> = { ...(input.contentData ?? {}) };
+  // Preservar la elección de cupón de María si ya existe y seguimos en tipo 'coupon'
+  if (
+    input.contentType === 'coupon' &&
+    prevData.selectedCouponId &&
+    mergedContentData.selectedCouponId === undefined
+  ) {
+    mergedContentData.selectedCouponId = prevData.selectedCouponId;
+    mergedContentData.selectedAt = prevData.selectedAt ?? null;
+  }
+
   const surprisePayload = {
     calendar_day_id: day.id,
     title: input.title.trim(),
     subtitle: input.subtitle?.trim() || null,
     description: input.description?.trim() || null,
     content_type: input.contentType,
-    content_data: input.contentData ?? {},
+    content_data: mergedContentData,
     status: input.status,
   };
 
@@ -783,11 +799,157 @@ export async function deleteAdminFileById(fileId: string): Promise<boolean> {
   return true;
 }
 
+interface StoredCouponItem {
+  id: 'coupon_1' | 'coupon_2';
+  title: string;
+  description?: string;
+  fileId?: string | null;
+}
+
+function normalizeStoredCoupons(raw: unknown): StoredCouponItem[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: StoredCouponItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const id = obj.id === 'coupon_1' || obj.id === 'coupon_2' ? obj.id : null;
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    if (!id || !title) continue;
+    valid.push({
+      id,
+      title,
+      description:
+        typeof obj.description === 'string' && obj.description.trim()
+          ? obj.description.trim()
+          : undefined,
+      fileId: typeof obj.fileId === 'string' && obj.fileId.trim() ? obj.fileId.trim() : null,
+    });
+  }
+  return valid;
+}
+
+function classifyFileKind(fileType: string, fileName: string): 'image' | 'video' | 'audio' | 'pdf' {
+  const lowerType = (fileType || '').toLowerCase();
+  const lowerName = (fileName || '').toLowerCase();
+  if (lowerType.startsWith('image/')) return 'image';
+  if (lowerType.startsWith('video/')) return 'video';
+  if (lowerType.startsWith('audio/')) return 'audio';
+  if (lowerType === 'application/pdf' || lowerName.endsWith('.pdf')) return 'pdf';
+  return 'pdf';
+}
+
+/**
+ * Permite al administrador reiniciar la elección de cupón de un día (útil tras pruebas).
+ */
+export async function resetAdminCouponSelection(dayNumber: number): Promise<AdminDayDetail | null> {
+  const detail = await getAdminDayDetail(dayNumber);
+  if (!detail?.surprise) return detail;
+
+  const updatedData: Record<string, unknown> = { ...(detail.surprise.content_data || {}) };
+  delete updatedData.selectedCouponId;
+  delete updatedData.selectedAt;
+
+  await supabaseRest<SurpriseRow[]>(
+    `surprises?id=eq.${encodeURIComponent(detail.surprise.id)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: { content_data: updatedData },
+    }
+  );
+
+  return getAdminDayDetail(dayNumber);
+}
+
+/**
+ * Registra de forma segura y definitiva en el servidor la elección de 1 de los 2 cupones
+ * de María para un día desbloqueado, bloqueando el otro cupón permanentemente.
+ */
+export async function redeemPublicCouponInSupabase(
+  dayNumber: number,
+  couponId: 'coupon_1' | 'coupon_2',
+  clock: BogotaClockSnapshot
+): Promise<
+  | { ok: true; detail: UnlockedDayDetailDTO }
+  | { ok: false; status: number; error: string }
+> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, status: 503, error: 'Base de datos no configurada.' };
+  }
+
+  const dayRows = await supabaseRest<CalendarDayRow[]>(
+    `calendar_days?day_number=eq.${dayNumber}&select=*`
+  );
+  const day = dayRows?.[0];
+  if (!day) {
+    return { ok: false, status: 404, error: 'Día no encontrado en el calendario.' };
+  }
+
+  const unlockMs = Date.parse(day.unlock_at);
+  if (!Number.isNaN(unlockMs) && unlockMs > clock.serverTimestampMs) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Este día aún permanece bloqueado hasta su fecha oficial.',
+    };
+  }
+
+  const surpriseRows = await supabaseRest<SurpriseRow[]>(
+    `surprises?calendar_day_id=eq.${encodeURIComponent(day.id)}&status=in.(scheduled,published)&select=*`
+  );
+  const surprise = surpriseRows?.[0];
+  if (!surprise || surprise.content_type !== 'coupon') {
+    return { ok: false, status: 404, error: 'Este día no tiene cupones disponibles para elegir.' };
+  }
+
+  const data = { ...(surprise.content_data || {}) } as Record<string, unknown>;
+  const coupons = normalizeStoredCoupons(data.coupons);
+  const targetCoupon = coupons.find((c) => c.id === couponId);
+  if (!targetCoupon) {
+    return { ok: false, status: 400, error: 'El cupón seleccionado no es válido.' };
+  }
+
+  const existingSelected =
+    data.selectedCouponId === 'coupon_1' || data.selectedCouponId === 'coupon_2'
+      ? data.selectedCouponId
+      : null;
+
+  if (existingSelected && existingSelected !== couponId) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Ya elegiste tu cupón para este día. El otro cupón quedó bloqueado.',
+    };
+  }
+
+  if (!existingSelected) {
+    data.selectedCouponId = couponId;
+    data.selectedAt = clock.bogotaIso;
+
+    await supabaseRest<SurpriseRow[]>(
+      `surprises?id=eq.${encodeURIComponent(surprise.id)}`,
+      {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: { content_data: data },
+      }
+    );
+  }
+
+  const detail = await getPublicUnlockedDayFromSupabase(dayNumber, clock);
+  if (!detail) {
+    return { ok: false, status: 500, error: 'No pudimos cargar tu cupón elegido. Recarga e inténtalo de nuevo.' };
+  }
+
+  return { ok: true, detail };
+}
+
 /**
  * Entrega segura para la experiencia pública de María:
  * Solo devuelve contenido si la sorpresa está `published` o `scheduled` Y
  * la fecha `unlock_at` ya se cumplió según el reloj oficial del servidor en America/Bogota.
- * Genera URLs firmadas temporales (10 minutos) únicamente para ese día desbloqueado.
+ * Para cupones de elección exclusiva (2 opciones), NUNCA entrega la URL firmada del cupón
+ * no elegido ni de ninguno antes de que María confirme su elección.
  */
 export async function getPublicUnlockedDayFromSupabase(
   dayNumber: number,
@@ -818,27 +980,87 @@ export async function getPublicUnlockedDayFromSupabase(
       `surprise_files?surprise_id=eq.${encodeURIComponent(surprise.id)}&select=*&order=display_order.asc,created_at.asc`
     );
 
+    const data = surprise.content_data || {};
+    const storedCoupons =
+      surprise.content_type === 'coupon' ? normalizeStoredCoupons(data.coupons) : [];
+    const couponFileIds = new Set(
+      storedCoupons.map((c) => c.fileId).filter((id): id is string => Boolean(id))
+    );
+    const fileById = new Map((rawFiles || []).map((f) => [f.id, f]));
+
+    const selectedCouponId: 'coupon_1' | 'coupon_2' | null =
+      data.selectedCouponId === 'coupon_1' || data.selectedCouponId === 'coupon_2'
+        ? data.selectedCouponId
+        : null;
+    const selectedAt = typeof data.selectedAt === 'string' ? data.selectedAt : null;
+
+    let couponChoice: UnlockedDayDetailDTO['couponChoice'] | undefined;
+    if (surprise.content_type === 'coupon' && storedCoupons.length > 0) {
+      const publicCoupons: PublicCouponChoiceDTO[] = await Promise.all(
+        storedCoupons.map(async (c) => {
+          const attachedFile = c.fileId ? fileById.get(c.fileId) : undefined;
+          const status: PublicCouponChoiceDTO['status'] = !selectedCouponId
+            ? 'available'
+            : selectedCouponId === c.id
+              ? 'selected'
+              : 'locked';
+
+          // Seguridad estricta: solo firmamos la URL del cupón que María eligió
+          let url: string | null = null;
+          let downloadUrl: string | null = null;
+          if (status === 'selected' && attachedFile) {
+            const signed = await createSignedStorageUrl(
+              attachedFile.bucket_name,
+              attachedFile.storage_path,
+              3600
+            );
+            url = signed;
+            downloadUrl = signed
+              ? appendDownloadParam(signed, attachedFile.file_name) ?? signed
+              : null;
+          }
+
+          return {
+            id: c.id,
+            title: c.title,
+            description: c.description,
+            hasFile: Boolean(attachedFile),
+            fileName: attachedFile?.file_name,
+            fileKind: attachedFile
+              ? classifyFileKind(attachedFile.file_type, attachedFile.file_name)
+              : undefined,
+            mimeType: attachedFile?.file_type,
+            url,
+            downloadUrl,
+            status,
+          };
+        })
+      );
+
+      couponChoice = {
+        coupons: publicCoupons,
+        selectedCouponId,
+        selectedAt,
+        redemptionNote:
+          typeof data.redemptionNote === 'string' && data.redemptionNote.trim()
+            ? data.redemptionNote.trim()
+            : undefined,
+      };
+    }
+
+    // Excluir los archivos exclusivos de los cupones de `mediaUrls` generales
+    const generalFiles = (rawFiles || []).filter((f) => !couponFileIds.has(f.id));
+
     const mediaUrls = (
       await Promise.all(
-        (rawFiles || []).map(async (f) => {
+        generalFiles.map(async (f) => {
           const signed = await createSignedStorageUrl(
             f.bucket_name,
             f.storage_path,
             3600
           );
           if (!signed) return null;
-          const lowerType = (f.file_type || '').toLowerCase();
-          const lowerName = (f.file_name || '').toLowerCase();
-          const kind: 'image' | 'video' | 'audio' | 'pdf' =
-            lowerType.startsWith('image/')
-              ? 'image'
-              : lowerType.startsWith('video/')
-                ? 'video'
-                : lowerType.startsWith('audio/')
-                  ? 'audio'
-                  : lowerType === 'application/pdf' || lowerName.endsWith('.pdf')
-                    ? 'pdf'
-                    : 'pdf';
+          const kind = classifyFileKind(f.file_type, f.file_name);
           return {
             id: f.id,
             kind,
@@ -852,7 +1074,6 @@ export async function getPublicUnlockedDayFromSupabase(
       )
     ).filter((item): item is NonNullable<typeof item> => item !== null);
 
-    const data = surprise.content_data || {};
     const letterText = typeof data.letterBody === 'string' ? data.letterBody.trim() : '';
     const descText = typeof surprise.description === 'string' ? surprise.description.trim() : '';
 
@@ -880,6 +1101,7 @@ export async function getPublicUnlockedDayFromSupabase(
       bodyParagraphs,
       signature: typeof data.signature === 'string' && data.signature.trim() ? data.signature.trim() : undefined,
       contentData: data,
+      couponChoice,
       mediaUrls,
     } as UnlockedDayDetailDTO;
   } catch (err) {

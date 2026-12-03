@@ -53,6 +53,27 @@ export async function mountSurpriseEditor(
   const initialSurprise = detailRes.data.surprise;
   let currentFiles = Array.isArray(detailRes.data.files) ? [...detailRes.data.files] : [];
 
+  const buildInitialCoupons = (rawData) => {
+    const existing = Array.isArray(rawData?.coupons) ? rawData.coupons : [];
+    const legacyOpts = Array.isArray(rawData?.options) ? rawData.options : [];
+    const c1 = existing.find((c) => c?.id === 'coupon_1') || {};
+    const c2 = existing.find((c) => c?.id === 'coupon_2') || {};
+    return [
+      {
+        id: 'coupon_1',
+        title: c1.title || legacyOpts[0] || '',
+        description: c1.description || '',
+        fileId: c1.fileId || null,
+      },
+      {
+        id: 'coupon_2',
+        title: c2.title || legacyOpts[1] || '',
+        description: c2.description || '',
+        fileId: c2.fileId || null,
+      },
+    ];
+  };
+
   const formState = {
     dayNumber,
     unlockLocal: isoToBogotaDatetimeLocal(initialDay?.unlock_at, dayNumber),
@@ -61,7 +82,10 @@ export async function mountSurpriseEditor(
     description: initialSurprise?.description || '',
     contentType: initialSurprise?.content_type || 'letter',
     status: initialSurprise?.status || 'draft',
-    contentData: { ...(initialSurprise?.content_data || {}) },
+    contentData: {
+      ...(initialSurprise?.content_data || {}),
+      coupons: buildInitialCoupons(initialSurprise?.content_data),
+    },
     autosaveEnabled: false,
   };
 
@@ -103,15 +127,150 @@ export async function mountSurpriseEditor(
           </div>
         `;
       case 'coupon': {
-        const optionsText = Array.isArray(d.options) ? d.options.join('\n') : '';
+        const coupons = Array.isArray(d.coupons) && d.coupons.length === 2
+          ? d.coupons
+          : buildInitialCoupons(d);
+        const selectedId = d.selectedCouponId || null;
+        const selectedAt = d.selectedAt || null;
+        const selectedObj = coupons.find((c) => c.id === selectedId);
+
+        const renderCouponSlot = (coupon, idx) => {
+          const num = idx + 1;
+          const linkedFile = coupon.fileId
+            ? currentFiles.find((f) => f.id === coupon.fileId)
+            : null;
+          const isSelectedByMaria = selectedId === coupon.id;
+          const isBlockedByMaria = Boolean(selectedId && selectedId !== coupon.id);
+
+          return `
+            <div class="coupon-builder-card ${isSelectedByMaria ? 'coupon-builder-card--selected' : ''}">
+              <div class="coupon-builder-card__head">
+                <span class="coupon-builder-card__badge">${lucide.ticket}<span>Cupón ${num}</span></span>
+                ${
+                  isSelectedByMaria
+                    ? `<span class="status-pill status-pill--published">Elegido por María</span>`
+                    : isBlockedByMaria
+                      ? `<span class="status-pill status-pill--draft">Bloqueado</span>`
+                      : `<span class="status-pill status-pill--scheduled">Disponible</span>`
+                }
+              </div>
+
+              <div class="admin-field">
+                <label for="ed-coupon-${num}-title" class="admin-label">Título del cupón ${num} *</label>
+                <input
+                  id="ed-coupon-${num}-title"
+                  type="text"
+                  class="admin-input"
+                  placeholder="${num === 1 ? 'Ej: Cena romántica donde tú elijas' : 'Ej: Tarde de cine, manta y tu postre favorito'}"
+                  value="${escapeHtml(coupon.title || '')}"
+                />
+              </div>
+
+              <div class="admin-field">
+                <label for="ed-coupon-${num}-desc" class="admin-label">Descripción breve (opcional)</label>
+                <textarea
+                  id="ed-coupon-${num}-desc"
+                  class="admin-textarea"
+                  style="min-height:74px;"
+                  placeholder="Detalle especial de esta opción..."
+                >${escapeHtml(coupon.description || '')}</textarea>
+              </div>
+
+              <div class="admin-field">
+                <label class="admin-label">Archivo descargable del cupón ${num} (PDF o imagen)</label>
+                ${
+                  linkedFile
+                    ? `
+                      <div class="coupon-file-pill">
+                        <div class="coupon-file-pill__info">
+                          ${(linkedFile.file_type || '').startsWith('image/') ? lucide.image : lucide.fileText}
+                          <div>
+                            <div class="coupon-file-pill__name" title="${escapeHtml(linkedFile.file_name)}">${escapeHtml(linkedFile.file_name)}</div>
+                            <div class="coupon-file-pill__size">${formatBytes(linkedFile.file_size)}</div>
+                          </div>
+                        </div>
+                        <div class="coupon-file-pill__actions">
+                          ${
+                            linkedFile.signed_url
+                              ? `<a href="${escapeHtml(linkedFile.signed_url)}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn--secondary admin-btn--sm" style="text-decoration:none;">Ver</a>`
+                              : ''
+                          }
+                          <button type="button" class="admin-btn admin-btn--danger admin-btn--sm" data-coupon-clear-file="${coupon.id}" title="Desvincular archivo">${lucide.x}</button>
+                        </div>
+                      </div>
+                    `
+                    : `<p style="font-size:0.82rem;color:var(--negro-calido-62);margin:0;">Sin archivo asignado aún.</p>`
+                }
+
+                <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-top:0.45rem;">
+                  <button type="button" class="admin-btn admin-btn--secondary admin-btn--sm" data-coupon-upload-btn="${coupon.id}">
+                    ${lucide.upload}
+                    <span>${linkedFile ? 'Cambiar archivo' : `Subir archivo Cupón ${num}`}</span>
+                  </button>
+                  <input
+                    type="file"
+                    hidden
+                    data-coupon-file-input="${coupon.id}"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  />
+                  ${
+                    currentFiles.length > 0
+                      ? `
+                        <select class="admin-select" style="flex:1;min-width:150px;padding:0.4rem 0.6rem;font-size:0.82rem;" data-coupon-file-select="${coupon.id}" aria-label="Elegir archivo ya subido para cupón ${num}">
+                          <option value="">O elegir archivo ya subido...</option>
+                          ${currentFiles
+                            .map(
+                              (f) =>
+                                `<option value="${escapeHtml(f.id)}" ${coupon.fileId === f.id ? 'selected' : ''}>${escapeHtml(f.file_name)}</option>`
+                            )
+                            .join('')}
+                        </select>
+                      `
+                      : ''
+                  }
+                </div>
+                <span class="coupon-upload-status" data-coupon-upload-status="${coupon.id}" hidden></span>
+              </div>
+            </div>
+          `;
+        };
+
         return `
-          <div class="admin-field editor-grid__full">
-            <label for="ed-coupon-options" class="admin-label">Opciones disponibles (una por línea)</label>
-            <textarea id="ed-coupon-options" class="admin-textarea" placeholder="Cena especial juntos&#10;Noche de película y snacks&#10;Día de aventura">${escapeHtml(optionsText)}</textarea>
+          <div class="admin-alert admin-alert--warning editor-grid__full">
+            <span>${lucide.ticket}</span>
+            <span>
+              <strong>Sistema de elección exclusiva (1 de 2):</strong> sube ambos cupones aquí. Cuando María elija uno para redimirlo, podrá ver y descargar únicamente ese archivo y el otro cupón quedará bloqueado automáticamente en el servidor.
+            </span>
           </div>
+
+          <div class="coupon-choice-banner editor-grid__full">
+            ${
+              selectedId
+                ? `
+                  <div>
+                    <strong>Elección de María registrada:</strong>
+                    <span>${escapeHtml(selectedObj?.title || selectedId)}</span>
+                    ${selectedAt ? `<small style="display:block;opacity:0.75;">Elegido el ${escapeHtml(selectedAt.replace('T', ' ').slice(0, 16))} (hora Colombia)</small>` : ''}
+                  </div>
+                  <button type="button" id="ed-reset-coupon-choice" class="admin-btn admin-btn--danger admin-btn--sm">
+                    <span>Reiniciar elección</span>
+                  </button>
+                `
+                : `
+                  <div>
+                    <strong>Estado actual:</strong> María aún no ha elegido ninguno de los dos cupones.
+                  </div>
+                `
+            }
+          </div>
+
+          <div class="coupon-builder-grid editor-grid__full">
+            ${coupons.map((c, idx) => renderCouponSlot(c, idx)).join('')}
+          </div>
+
           <div class="admin-field editor-grid__full">
-            <label for="ed-coupon-redemption" class="admin-label">Nota para selección y futura emisión de PDF</label>
-            <input id="ed-coupon-redemption" type="text" class="admin-input" placeholder="Válido para redimir cuando tú elijas" value="${escapeHtml(d.redemptionNote || '')}" />
+            <label for="ed-coupon-redemption" class="admin-label">Nota especial para la redención (opcional)</label>
+            <input id="ed-coupon-redemption" type="text" class="admin-input" placeholder="Ej: Elige con el corazón — podrás descargar tu cupón para redimirlo cuando tú quieras" value="${escapeHtml(d.redemptionNote || '')}" />
           </div>
         `;
       }
@@ -343,13 +502,32 @@ export async function mountSurpriseEditor(
       formState.contentData.letterBody = bodyEl?.value || '';
       formState.contentData.signature = sigEl?.value || '';
     } else if (formState.contentType === 'coupon') {
-      const optEl = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-coupon-options'));
+      const prevCoupons = Array.isArray(formState.contentData.coupons)
+        ? formState.contentData.coupons
+        : buildInitialCoupons(formState.contentData);
+      const t1 = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-coupon-1-title'));
+      const d1 = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-coupon-1-desc'));
+      const t2 = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-coupon-2-title'));
+      const d2 = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-coupon-2-desc'));
       const redEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-coupon-redemption'));
-      formState.contentData.options = (optEl?.value || '')
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean);
-      formState.contentData.redemptionNote = redEl?.value || '';
+
+      const updatedCoupons = [
+        {
+          id: 'coupon_1',
+          title: t1?.value.trim() || '',
+          description: d1?.value.trim() || '',
+          fileId: prevCoupons[0]?.fileId || null,
+        },
+        {
+          id: 'coupon_2',
+          title: t2?.value.trim() || '',
+          description: d2?.value.trim() || '',
+          fileId: prevCoupons[1]?.fileId || null,
+        },
+      ];
+      formState.contentData.coupons = updatedCoupons;
+      formState.contentData.options = updatedCoupons.map((c) => c.title).filter(Boolean);
+      formState.contentData.redemptionNote = redEl?.value.trim() || '';
     } else if (formState.contentType === 'special') {
       const styleEl = /** @type {HTMLSelectElement | null} */ (container.querySelector('#ed-special-style'));
       formState.contentData.highlightStyle = styleEl?.value || 'gold';
@@ -453,6 +631,11 @@ export async function mountSurpriseEditor(
     }
 
     if (progressWrap) progressWrap.hidden = true;
+    if (formState.contentType === 'coupon') {
+      syncFormStateFromDom();
+      renderEditor();
+      return;
+    }
     if (filesContainer) {
       filesContainer.innerHTML = renderFilesGrid();
       bindFileDeleteButtons();
@@ -476,6 +659,22 @@ export async function mountSurpriseEditor(
         });
         if (res.ok) {
           currentFiles = currentFiles.filter((f) => f.id !== fileId);
+          if (Array.isArray(formState.contentData.coupons)) {
+            let clearedCoupon = false;
+            formState.contentData.coupons = formState.contentData.coupons.map((c) => {
+              if (c.fileId === fileId) {
+                clearedCoupon = true;
+                return { ...c, fileId: null };
+              }
+              return c;
+            });
+            if (clearedCoupon && formState.contentType === 'coupon') {
+              syncFormStateFromDom();
+              renderEditor();
+              showToast('Archivo eliminado y desvinculado del cupón');
+              return;
+            }
+          }
           const filesContainer = container.querySelector('#uploaded-files-container');
           if (filesContainer) {
             filesContainer.innerHTML = renderFilesGrid();
@@ -591,6 +790,107 @@ export async function mountSurpriseEditor(
       if (hiddenInput.files) {
         void handleFilesSelected(hiddenInput.files);
         hiddenInput.value = '';
+      }
+    });
+
+    // Eventos específicos del editor de 2 cupones exclusivos
+    container.querySelectorAll('[data-coupon-upload-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const couponId = btn.getAttribute('data-coupon-upload-btn');
+        const input = /** @type {HTMLInputElement | null} */ (
+          container.querySelector(`[data-coupon-file-input="${couponId}"]`)
+        );
+        input?.click();
+      });
+    });
+
+    container.querySelectorAll('[data-coupon-file-input]').forEach((inputEl) => {
+      inputEl.addEventListener('change', async () => {
+        const input = /** @type {HTMLInputElement} */ (inputEl);
+        const couponId = input.getAttribute('data-coupon-file-input');
+        const file = input.files?.[0];
+        if (!file || !couponId) return;
+
+        syncFormStateFromDom();
+        const statusEl = /** @type {HTMLElement | null} */ (
+          container.querySelector(`[data-coupon-upload-status="${couponId}"]`)
+        );
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.textContent = `Subiendo ${file.name} (0%)...`;
+        }
+
+        const isPdf =
+          file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        const res = await uploadAdminFileWithProgress({
+          file,
+          dayNumber: formState.dayNumber,
+          mediaRole: isPdf ? 'pdf_document' : 'primary',
+          onProgress: (pct) => {
+            if (statusEl) statusEl.textContent = `Subiendo ${file.name} (${pct}%)...`;
+          },
+        });
+
+        input.value = '';
+
+        if (!res.ok || !res.data?.file) {
+          if (statusEl) {
+            statusEl.textContent = res.data?.error || 'Error subiendo el archivo del cupón.';
+          }
+          return;
+        }
+
+        const uploaded = res.data.file;
+        currentFiles.push(uploaded);
+        formState.contentData.coupons = (formState.contentData.coupons || []).map((c) =>
+          c.id === couponId ? { ...c, fileId: uploaded.id } : c
+        );
+        showToast(`Archivo asignado al ${couponId === 'coupon_1' ? 'Cupón 1' : 'Cupón 2'} — recuerda guardar`);
+        renderEditor();
+      });
+    });
+
+    container.querySelectorAll('[data-coupon-file-select]').forEach((selectEl) => {
+      selectEl.addEventListener('change', () => {
+        const sel = /** @type {HTMLSelectElement} */ (selectEl);
+        const couponId = sel.getAttribute('data-coupon-file-select');
+        const chosenFileId = sel.value || null;
+        syncFormStateFromDom();
+        formState.contentData.coupons = (formState.contentData.coupons || []).map((c) =>
+          c.id === couponId ? { ...c, fileId: chosenFileId } : c
+        );
+        renderEditor();
+      });
+    });
+
+    container.querySelectorAll('[data-coupon-clear-file]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const couponId = btn.getAttribute('data-coupon-clear-file');
+        syncFormStateFromDom();
+        formState.contentData.coupons = (formState.contentData.coupons || []).map((c) =>
+          c.id === couponId ? { ...c, fileId: null } : c
+        );
+        renderEditor();
+      });
+    });
+
+    container.querySelector('#ed-reset-coupon-choice')?.addEventListener('click', async () => {
+      const confirmed = await confirmDialog({
+        title: `Reiniciar elección de cupón del Día ${formState.dayNumber}`,
+        message: 'Esto desbloqueará ambos cupones nuevamente para que María pueda volver a elegir uno.',
+        confirmLabel: 'Sí, reiniciar elección',
+      });
+      if (!confirmed) return;
+
+      const resetRes = await adminFetchJson(
+        `/api/admin/surprises/${formState.dayNumber}/reset-coupon`,
+        { method: 'POST' }
+      );
+      if (resetRes.ok) {
+        delete formState.contentData.selectedCouponId;
+        delete formState.contentData.selectedAt;
+        showToast('Elección de cupón reiniciada correctamente');
+        renderEditor();
       }
     });
 

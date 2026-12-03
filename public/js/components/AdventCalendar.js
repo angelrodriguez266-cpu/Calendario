@@ -135,6 +135,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
   let hasInitialGridRendered = false;
   let lastGridSignature = '';
   let whisperTimer = null;
+  let pendingConfirmCouponId = null;
 
   const showLockedDayWhisper = (dayNumber) => {
     whisperText.textContent = `${LOCKED_DAY_WHISPER} (${dayNumber} de diciembre)`;
@@ -387,23 +388,237 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
           .join('');
 
         const couponNoteHtml =
-          detail.contentType === 'coupon' && detail.contentData?.redemptionNote
-            ? `<p class="surprise-modal__coupon-note">${escapeHtml(detail.contentData.redemptionNote)}</p>`
+          detail.contentType === 'coupon' &&
+          (detail.couponChoice?.redemptionNote || detail.contentData?.redemptionNote)
+            ? `<p class="surprise-modal__coupon-note">${escapeHtml(
+                detail.couponChoice?.redemptionNote || detail.contentData?.redemptionNote
+              )}</p>`
             : '';
 
-        const couponOptions =
+        const renderChosenCouponAsset = (coupon) => {
+          if (!coupon || !coupon.url) return '';
+          const dlUrl = coupon.downloadUrl || coupon.url;
+          const safeName = coupon.fileName || `${coupon.title}.pdf`;
+
+          if (coupon.fileKind === 'image') {
+            return `
+              <figure class="surprise-modal__media coupon-chosen-asset">
+                <img src="${escapeHtml(coupon.url)}" alt="${escapeHtml(coupon.title)}" class="surprise-modal__img" />
+                <figcaption class="surprise-modal__media-footer">
+                  <span class="surprise-modal__media-name">${escapeHtml(safeName)}</span>
+                  <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__pdf-action">
+                    ${downloadIconSvg}
+                    <span>Descargar cupón</span>
+                  </a>
+                </figcaption>
+              </figure>
+            `;
+          }
+
+          if (coupon.fileKind === 'video') {
+            return `
+              <div class="surprise-modal__media coupon-chosen-asset">
+                <video controls playsinline preload="metadata" class="surprise-modal__video">
+                  <source src="${escapeHtml(coupon.url)}" type="${escapeHtml(coupon.mimeType || 'video/mp4')}" />
+                </video>
+                <div class="surprise-modal__media-footer">
+                  <span class="surprise-modal__media-name">${escapeHtml(safeName)}</span>
+                  <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__pdf-action">
+                    ${downloadIconSvg}
+                    <span>Descargar cupón</span>
+                  </a>
+                </div>
+              </div>
+            `;
+          }
+
+          if (coupon.fileKind === 'audio') {
+            return `
+              <div class="surprise-modal__audio-box coupon-chosen-asset">
+                <audio controls preload="metadata" class="surprise-modal__audio">
+                  <source src="${escapeHtml(coupon.url)}" type="${escapeHtml(coupon.mimeType || 'audio/mpeg')}" />
+                </audio>
+                <div class="surprise-modal__media-footer surprise-modal__media-footer--inline">
+                  <span class="surprise-modal__media-name">${escapeHtml(safeName)}</span>
+                  <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__pdf-action">
+                    ${downloadIconSvg}
+                    <span>Descargar cupón</span>
+                  </a>
+                </div>
+              </div>
+            `;
+          }
+
+          // PDF por defecto
+          return `
+            <div class="surprise-modal__pdf-container coupon-chosen-asset">
+              <div class="surprise-modal__pdf-viewer-wrap">
+                <iframe
+                  src="${escapeHtml(coupon.url)}#toolbar=1&navpanes=0"
+                  title="${escapeHtml(safeName)}"
+                  class="surprise-modal__pdf-iframe"
+                ></iframe>
+              </div>
+              <div class="surprise-modal__pdf-bar">
+                <span class="surprise-modal__pdf-title">
+                  ${renderDayThematicIconSvg('gift', { size: 18 })}
+                  <span>${escapeHtml(safeName)}</span>
+                </span>
+                <div class="surprise-modal__pdf-actions">
+                  <a
+                    href="${escapeHtml(coupon.url)}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="surprise-modal__pdf-action surprise-modal__pdf-action--secondary"
+                  >
+                    ${openIconSvg}
+                    <span>Abrir cupón completo</span>
+                  </a>
+                  <a
+                    href="${escapeHtml(dlUrl)}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="surprise-modal__pdf-action"
+                  >
+                    ${downloadIconSvg}
+                    <span>Descargar cupón</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          `;
+        };
+
+        let couponOptions = '';
+        if (
+          detail.contentType === 'coupon' &&
+          detail.couponChoice &&
+          Array.isArray(detail.couponChoice.coupons) &&
+          detail.couponChoice.coupons.length > 0
+        ) {
+          const { coupons, selectedCouponId } = detail.couponChoice;
+          const chosenCoupon = coupons.find((c) => c.id === selectedCouponId) || null;
+          const redeemErrorHtml = state.redeemCouponError
+            ? `<div class="coupon-choice__error" role="alert">${escapeHtml(state.redeemCouponError)}</div>`
+            : '';
+
+          couponOptions = `
+            <div class="coupon-choice">
+              <p class="coupon-choice__hint">
+                ${
+                  selectedCouponId
+                    ? 'Ya elegiste tu cupón especial de hoy. Puedes verlo y descargarlo abajo para redimirlo cuando tú quieras.'
+                    : 'Elige solo uno de estos dos cupones con el corazón. Al confirmarlo podrás descargarlo para redimirlo y la otra opción quedará sellada.'
+                }
+              </p>
+
+              ${redeemErrorHtml}
+
+              <div class="coupon-choice__grid">
+                ${coupons
+                  .map((coupon, idx) => {
+                    const isSelected = coupon.status === 'selected';
+                    const isLocked = coupon.status === 'locked';
+                    const isConfirming =
+                      !selectedCouponId && pendingConfirmCouponId === coupon.id;
+
+                    return `
+                      <article class="coupon-ticket ${isSelected ? 'coupon-ticket--selected' : ''} ${isLocked ? 'coupon-ticket--locked' : ''}">
+                        <div class="coupon-ticket__head">
+                          <span class="coupon-ticket__kicker">Cupón ${idx + 1}</span>
+                          ${
+                            isSelected
+                              ? `<span class="coupon-ticket__badge coupon-ticket__badge--selected">Tu elección</span>`
+                              : isLocked
+                                ? `<span class="coupon-ticket__badge coupon-ticket__badge--locked">${renderPadlockSvg({ size: 13 })}<span>Bloqueado</span></span>`
+                                : `<span class="coupon-ticket__badge">Disponible</span>`
+                          }
+                        </div>
+
+                        <h3 class="coupon-ticket__title">${escapeHtml(coupon.title)}</h3>
+                        ${
+                          coupon.description
+                            ? `<p class="coupon-ticket__desc">${escapeHtml(coupon.description)}</p>`
+                            : ''
+                        }
+
+                        <div class="coupon-ticket__footer">
+                          ${
+                            isSelected
+                              ? `
+                                <div class="coupon-ticket__chosen-label">
+                                  ${renderRomanticHeartSvg({ size: 15 })}
+                                  <span>Elegido · Listo para redimir</span>
+                                </div>
+                              `
+                              : isLocked
+                                ? `
+                                  <div class="coupon-ticket__locked-label">
+                                    ${renderPadlockSvg({ size: 14 })}
+                                    <span>Opción sellada al elegir el otro cupón</span>
+                                  </div>
+                                `
+                                : isConfirming
+                                  ? `
+                                    <div class="coupon-ticket__confirm">
+                                      <p class="coupon-ticket__confirm-text">¿Confirmas este cupón? El otro se bloqueará.</p>
+                                      <div class="coupon-ticket__confirm-btns">
+                                        <button
+                                          type="button"
+                                          class="coupon-ticket__btn coupon-ticket__btn--confirm"
+                                          data-coupon-confirm="${coupon.id}"
+                                          ${state.isRedeemingCoupon ? 'disabled' : ''}
+                                        >
+                                          ${state.isRedeemingCoupon ? 'Guardando...' : 'Sí, elegir este'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          class="coupon-ticket__btn coupon-ticket__btn--cancel"
+                                          data-coupon-cancel="true"
+                                          ${state.isRedeemingCoupon ? 'disabled' : ''}
+                                        >
+                                          Cancelar
+                                        </button>
+                                      </div>
+                                    </div>
+                                  `
+                                  : `
+                                    <button
+                                      type="button"
+                                      class="coupon-ticket__btn"
+                                      data-coupon-select="${coupon.id}"
+                                    >
+                                      <span>Elegir este cupón</span>
+                                    </button>
+                                  `
+                          }
+                        </div>
+                      </article>
+                    `;
+                  })
+                  .join('')}
+              </div>
+
+              ${chosenCoupon ? renderChosenCouponAsset(chosenCoupon) : ''}
+              ${couponNoteHtml}
+            </div>
+          `;
+        } else if (
           detail.contentType === 'coupon' &&
           Array.isArray(detail.contentData?.options) &&
           detail.contentData.options.length > 0
-            ? `
-              <ul class="surprise-modal__coupon-list">
-                ${detail.contentData.options
-                  .map((opt) => `<li class="surprise-modal__coupon-item">${escapeHtml(opt)}</li>`)
-                  .join('')}
-              </ul>
-              ${couponNoteHtml}
-            `
-            : couponNoteHtml;
+        ) {
+          couponOptions = `
+            <ul class="surprise-modal__coupon-list">
+              ${detail.contentData.options
+                .map((opt) => `<li class="surprise-modal__coupon-item">${escapeHtml(opt)}</li>`)
+                .join('')}
+            </ul>
+            ${couponNoteHtml}
+          `;
+        } else {
+          couponOptions = couponNoteHtml;
+        }
 
         const signature = detail.signature
           ? `<p class="surprise-modal__signature">${escapeHtml(detail.signature)}</p>`
@@ -497,16 +712,43 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
 
   const handleModalClick = (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
+
+    const selectCouponBtn = target.closest('[data-coupon-select]');
+    if (selectCouponBtn) {
+      pendingConfirmCouponId = selectCouponBtn.getAttribute('data-coupon-select');
+      renderState(calendarProvider.getState());
+      return;
+    }
+
+    if (target.closest('[data-coupon-cancel="true"]')) {
+      pendingConfirmCouponId = null;
+      renderState(calendarProvider.getState());
+      return;
+    }
+
+    const confirmCouponBtn = target.closest('[data-coupon-confirm]');
+    if (confirmCouponBtn) {
+      const couponId = confirmCouponBtn.getAttribute('data-coupon-confirm');
+      const currentDay = calendarProvider.getState().selectedDayDetail?.day;
+      if (couponId && currentDay) {
+        pendingConfirmCouponId = null;
+        void calendarProvider.redeemCoupon(currentDay, couponId);
+      }
+      return;
+    }
+
     if (
       target.hasAttribute('data-modal-backdrop') ||
       target.closest('[data-close-modal="true"]')
     ) {
+      pendingConfirmCouponId = null;
       calendarProvider.closeDaySurprise();
     }
   };
 
   const handleEscape = (event) => {
     if (event.key === 'Escape') {
+      pendingConfirmCouponId = null;
       calendarProvider.closeDaySurprise();
     }
   };

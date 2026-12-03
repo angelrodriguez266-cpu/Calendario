@@ -996,13 +996,19 @@ async function upsertAdminDaySurprise(input) {
   const existing = await supabaseRest(
     `surprises?calendar_day_id=eq.${encodeURIComponent(day.id)}&select=*`
   );
+  const prevData = existing?.[0]?.content_data || {};
+  const mergedContentData = { ...input.contentData ?? {} };
+  if (input.contentType === "coupon" && prevData.selectedCouponId && mergedContentData.selectedCouponId === void 0) {
+    mergedContentData.selectedCouponId = prevData.selectedCouponId;
+    mergedContentData.selectedAt = prevData.selectedAt ?? null;
+  }
   const surprisePayload = {
     calendar_day_id: day.id,
     title: input.title.trim(),
     subtitle: input.subtitle?.trim() || null,
     description: input.description?.trim() || null,
     content_type: input.contentType,
-    content_data: input.contentData ?? {},
+    content_data: mergedContentData,
     status: input.status
   };
   if (existing?.[0]) {
@@ -1133,6 +1139,107 @@ async function deleteAdminFileById(fileId) {
   );
   return true;
 }
+function normalizeStoredCoupons(raw) {
+  if (!Array.isArray(raw)) return [];
+  const valid = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item;
+    const id = obj.id === "coupon_1" || obj.id === "coupon_2" ? obj.id : null;
+    const title = typeof obj.title === "string" ? obj.title.trim() : "";
+    if (!id || !title) continue;
+    valid.push({
+      id,
+      title,
+      description: typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0,
+      fileId: typeof obj.fileId === "string" && obj.fileId.trim() ? obj.fileId.trim() : null
+    });
+  }
+  return valid;
+}
+function classifyFileKind(fileType, fileName) {
+  const lowerType = (fileType || "").toLowerCase();
+  const lowerName = (fileName || "").toLowerCase();
+  if (lowerType.startsWith("image/")) return "image";
+  if (lowerType.startsWith("video/")) return "video";
+  if (lowerType.startsWith("audio/")) return "audio";
+  if (lowerType === "application/pdf" || lowerName.endsWith(".pdf")) return "pdf";
+  return "pdf";
+}
+async function resetAdminCouponSelection(dayNumber) {
+  const detail = await getAdminDayDetail(dayNumber);
+  if (!detail?.surprise) return detail;
+  const updatedData = { ...detail.surprise.content_data || {} };
+  delete updatedData.selectedCouponId;
+  delete updatedData.selectedAt;
+  await supabaseRest(
+    `surprises?id=eq.${encodeURIComponent(detail.surprise.id)}`,
+    {
+      method: "PATCH",
+      prefer: "return=representation",
+      body: { content_data: updatedData }
+    }
+  );
+  return getAdminDayDetail(dayNumber);
+}
+async function redeemPublicCouponInSupabase(dayNumber, couponId, clock) {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, status: 503, error: "Base de datos no configurada." };
+  }
+  const dayRows = await supabaseRest(
+    `calendar_days?day_number=eq.${dayNumber}&select=*`
+  );
+  const day = dayRows?.[0];
+  if (!day) {
+    return { ok: false, status: 404, error: "D\xEDa no encontrado en el calendario." };
+  }
+  const unlockMs = Date.parse(day.unlock_at);
+  if (!Number.isNaN(unlockMs) && unlockMs > clock.serverTimestampMs) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Este d\xEDa a\xFAn permanece bloqueado hasta su fecha oficial."
+    };
+  }
+  const surpriseRows = await supabaseRest(
+    `surprises?calendar_day_id=eq.${encodeURIComponent(day.id)}&status=in.(scheduled,published)&select=*`
+  );
+  const surprise = surpriseRows?.[0];
+  if (!surprise || surprise.content_type !== "coupon") {
+    return { ok: false, status: 404, error: "Este d\xEDa no tiene cupones disponibles para elegir." };
+  }
+  const data = { ...surprise.content_data || {} };
+  const coupons = normalizeStoredCoupons(data.coupons);
+  const targetCoupon = coupons.find((c) => c.id === couponId);
+  if (!targetCoupon) {
+    return { ok: false, status: 400, error: "El cup\xF3n seleccionado no es v\xE1lido." };
+  }
+  const existingSelected = data.selectedCouponId === "coupon_1" || data.selectedCouponId === "coupon_2" ? data.selectedCouponId : null;
+  if (existingSelected && existingSelected !== couponId) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Ya elegiste tu cup\xF3n para este d\xEDa. El otro cup\xF3n qued\xF3 bloqueado."
+    };
+  }
+  if (!existingSelected) {
+    data.selectedCouponId = couponId;
+    data.selectedAt = clock.bogotaIso;
+    await supabaseRest(
+      `surprises?id=eq.${encodeURIComponent(surprise.id)}`,
+      {
+        method: "PATCH",
+        prefer: "return=representation",
+        body: { content_data: data }
+      }
+    );
+  }
+  const detail = await getPublicUnlockedDayFromSupabase(dayNumber, clock);
+  if (!detail) {
+    return { ok: false, status: 500, error: "No pudimos cargar tu cup\xF3n elegido. Recarga e int\xE9ntalo de nuevo." };
+  }
+  return { ok: true, detail };
+}
 async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
   if (!isSupabaseConfigured()) return null;
   try {
@@ -1153,17 +1260,62 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
     const rawFiles = await supabaseRest(
       `surprise_files?surprise_id=eq.${encodeURIComponent(surprise.id)}&select=*&order=display_order.asc,created_at.asc`
     );
+    const data = surprise.content_data || {};
+    const storedCoupons = surprise.content_type === "coupon" ? normalizeStoredCoupons(data.coupons) : [];
+    const couponFileIds = new Set(
+      storedCoupons.map((c) => c.fileId).filter((id) => Boolean(id))
+    );
+    const fileById = new Map((rawFiles || []).map((f) => [f.id, f]));
+    const selectedCouponId = data.selectedCouponId === "coupon_1" || data.selectedCouponId === "coupon_2" ? data.selectedCouponId : null;
+    const selectedAt = typeof data.selectedAt === "string" ? data.selectedAt : null;
+    let couponChoice;
+    if (surprise.content_type === "coupon" && storedCoupons.length > 0) {
+      const publicCoupons = await Promise.all(
+        storedCoupons.map(async (c) => {
+          const attachedFile = c.fileId ? fileById.get(c.fileId) : void 0;
+          const status = !selectedCouponId ? "available" : selectedCouponId === c.id ? "selected" : "locked";
+          let url = null;
+          let downloadUrl = null;
+          if (status === "selected" && attachedFile) {
+            const signed = await createSignedStorageUrl(
+              attachedFile.bucket_name,
+              attachedFile.storage_path,
+              3600
+            );
+            url = signed;
+            downloadUrl = signed ? appendDownloadParam(signed, attachedFile.file_name) ?? signed : null;
+          }
+          return {
+            id: c.id,
+            title: c.title,
+            description: c.description,
+            hasFile: Boolean(attachedFile),
+            fileName: attachedFile?.file_name,
+            fileKind: attachedFile ? classifyFileKind(attachedFile.file_type, attachedFile.file_name) : void 0,
+            mimeType: attachedFile?.file_type,
+            url,
+            downloadUrl,
+            status
+          };
+        })
+      );
+      couponChoice = {
+        coupons: publicCoupons,
+        selectedCouponId,
+        selectedAt,
+        redemptionNote: typeof data.redemptionNote === "string" && data.redemptionNote.trim() ? data.redemptionNote.trim() : void 0
+      };
+    }
+    const generalFiles = (rawFiles || []).filter((f) => !couponFileIds.has(f.id));
     const mediaUrls = (await Promise.all(
-      (rawFiles || []).map(async (f) => {
+      generalFiles.map(async (f) => {
         const signed = await createSignedStorageUrl(
           f.bucket_name,
           f.storage_path,
           3600
         );
         if (!signed) return null;
-        const lowerType = (f.file_type || "").toLowerCase();
-        const lowerName = (f.file_name || "").toLowerCase();
-        const kind = lowerType.startsWith("image/") ? "image" : lowerType.startsWith("video/") ? "video" : lowerType.startsWith("audio/") ? "audio" : lowerType === "application/pdf" || lowerName.endsWith(".pdf") ? "pdf" : "pdf";
+        const kind = classifyFileKind(f.file_type, f.file_name);
         return {
           id: f.id,
           kind,
@@ -1175,7 +1327,6 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
         };
       })
     )).filter((item) => item !== null);
-    const data = surprise.content_data || {};
     const letterText = typeof data.letterBody === "string" ? data.letterBody.trim() : "";
     const descText = typeof surprise.description === "string" ? surprise.description.trim() : "";
     const primaryText = letterText || descText;
@@ -1195,6 +1346,7 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
       bodyParagraphs,
       signature: typeof data.signature === "string" && data.signature.trim() ? data.signature.trim() : void 0,
       contentData: data,
+      couponChoice,
       mediaUrls
     };
   } catch (err) {
@@ -1464,6 +1616,17 @@ async function handleAdminApiRequest(req, res, pathname) {
         sendJson(res, 200, { deleted: true, day_number: dayNumber });
         return;
       }
+    }
+    const resetCouponMatch = pathname.match(/^\/api\/admin\/surprises\/(\d{1,2})\/reset-coupon$/);
+    if (resetCouponMatch && req.method === "POST") {
+      const dayNumber = Number(resetCouponMatch[1]);
+      if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31) {
+        sendJson(res, 400, { error: "N\xFAmero de d\xEDa inv\xE1lido." });
+        return;
+      }
+      const updated = await resetAdminCouponSelection(dayNumber);
+      sendJson(res, 200, updated ?? { reset: true });
+      return;
     }
     if (pathname === "/api/admin/files" && req.method === "GET") {
       const files = await listAllAdminMediaFiles();
@@ -2068,6 +2231,34 @@ data: ${JSON.stringify(overview)}
         }))
       };
       sendJson2(res, 200, detail);
+      return;
+    }
+    const redeemMatch = pathname.match(/^\/api\/calendar\/(\d{1,2})\/redeem-coupon$/);
+    if (redeemMatch && req.method === "POST") {
+      const dayNumber = Number(redeemMatch[1]);
+      if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 31) {
+        sendJson2(res, 404, { error: "D\xEDa fuera del rango del calendario (1\u201331)." });
+        return;
+      }
+      let body;
+      try {
+        body = await readJsonBody2(req, 4096);
+      } catch {
+        sendJson2(res, 400, { error: "Solicitud inv\xE1lida." });
+        return;
+      }
+      const couponId = body.couponId === "coupon_1" || body.couponId === "coupon_2" ? body.couponId : null;
+      if (!couponId) {
+        sendJson2(res, 400, { error: "Debes seleccionar uno de los cupones disponibles." });
+        return;
+      }
+      const clock = getBogotaClockSnapshot();
+      const result = await redeemPublicCouponInSupabase(dayNumber, couponId, clock);
+      if (!result.ok) {
+        sendJson2(res, result.status, { error: result.error });
+        return;
+      }
+      sendJson2(res, 200, result.detail);
       return;
     }
     const assetMatch = pathname.match(/^\/api\/calendar\/(\d{1,2})\/asset\/([^/]+)$/);
