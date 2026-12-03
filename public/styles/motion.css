@@ -266,9 +266,56 @@ html.motion-paused *::after {
   transform: translate3d(0, 0, 0);
 }
 
+/* =========================================================================
+   RÁFAGA DE DESTELLOS DORADOS (APERTURA DE DÍA / ELECCIÓN DE CUPÓN)
+   ========================================================================= */
+
+.gold-burst-layer {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.gold-burst-mote {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--size, 6px);
+  height: var(--size, 6px);
+  border-radius: 50%;
+  background: var(--tone, var(--color-oro-champan));
+  box-shadow: 0 0 10px rgba(198, 164, 111, 0.75);
+  opacity: 0;
+  animation: goldBurstFly var(--dur, 720ms) var(--ease-editorial) var(--delay, 0ms) forwards;
+  will-change: transform, opacity;
+}
+
+.gold-burst-mote--star {
+  border-radius: 1px;
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+}
+
+@keyframes goldBurstFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(calc(var(--dx) * 0.35), calc(var(--dy) * 0.35), 0) scale(1.15) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx), var(--dy), 0) scale(0.15) rotate(135deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pointer-light-aura,
-  .cinema-transition-veil {
+  .cinema-transition-veil,
+  .gold-burst-layer {
     display: none !important;
   }
 

@@ -108,6 +108,10 @@ function initAdminApp() {
     const contentEl = /** @type {HTMLElement | null} */ (root.querySelector('#admin-view-slot'));
     if (!contentEl) return;
 
+    contentEl.classList.remove('admin-content--enter');
+    void contentEl.offsetWidth;
+    contentEl.classList.add('admin-content--enter');
+
     const goToEditDay = (dayNum) => {
       state.editingDay = dayNum;
       state.activeSection = 'create';

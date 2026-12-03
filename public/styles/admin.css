@@ -975,3 +975,102 @@
   color: var(--color-borgona);
   margin-top: 0.25rem;
 }
+
+/* =========================================================================
+   MOTION GRAPHICS Y MICROINTERACCIONES DEL PANEL /ADMIN
+   ========================================================================= */
+
+.admin-content--enter {
+  animation: adminViewEnter 340ms var(--ease-editorial);
+}
+
+@keyframes adminViewEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.admin-stat-card,
+.admin-day-row,
+.file-card,
+.coupon-builder-card {
+  transition:
+    transform var(--duration-fast) var(--ease-editorial),
+    box-shadow var(--duration-fast) var(--ease-delicate),
+    border-color var(--duration-fast) var(--ease-delicate);
+}
+
+.admin-stat-card:hover,
+.admin-day-row:hover,
+.file-card:hover,
+.coupon-builder-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--oro-champan-85);
+  box-shadow: 0 10px 24px rgba(41, 39, 36, 0.08);
+}
+
+.admin-stat-card {
+  animation: adminCardRise 360ms var(--ease-editorial) both;
+}
+
+.admin-stat-card:nth-child(1) { animation-delay: 30ms; }
+.admin-stat-card:nth-child(2) { animation-delay: 80ms; }
+.admin-stat-card:nth-child(3) { animation-delay: 130ms; }
+.admin-stat-card:nth-child(4) { animation-delay: 180ms; }
+.admin-stat-card:nth-child(5) { animation-delay: 230ms; }
+
+@keyframes adminCardRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.admin-mini-day {
+  transition:
+    transform var(--duration-fast) var(--ease-editorial),
+    border-color var(--duration-fast) var(--ease-delicate),
+    box-shadow var(--duration-fast) var(--ease-delicate);
+}
+
+.admin-mini-day:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 6px 14px rgba(41, 39, 36, 0.10);
+}
+
+.admin-mini-day:active,
+.admin-btn:active {
+  transform: scale(0.97);
+}
+
+.dropzone--active {
+  animation: adminDropPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes adminDropPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(198, 164, 111, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(198, 164, 111, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-login-card,
+  .admin-content--enter,
+  .admin-stat-card,
+  .admin-toast,
+  .dropzone--active {
+    animation: none !important;
+  }
+}

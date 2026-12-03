@@ -491,3 +491,49 @@ export function runCinematicTransition(onMidpoint, { tone = 'warm' } = {}) {
     }, 480);
   }, 340);
 }
+
+/**
+ * Emite una ráfaga delicada de destellos dorados desde un elemento (apertura de día o cupón).
+ * Se autolimpia y respeta estrictamente prefers-reduced-motion.
+ */
+export function spawnGoldSparkleBurst(targetEl, { count = 16, spread = 76 } = {}) {
+  if (prefersReducedMotion() || !targetEl) return;
+
+  const rect = targetEl.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return;
+
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+
+  const container = document.createElement('div');
+  container.className = 'gold-burst-layer';
+  container.setAttribute('aria-hidden', 'true');
+  container.style.left = `${cx}px`;
+  container.style.top = `${cy}px`;
+
+  const tones = ['#C6A46F', '#F3EBDD', '#E6C995', '#C18C83'];
+
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+    const distance = spread * (0.45 + Math.random() * 0.72);
+    const dx = Math.cos(angle) * distance;
+    const dy = Math.sin(angle) * distance - 10;
+    const size = 4 + Math.random() * 5;
+    const duration = 560 + Math.random() * 340;
+    const delay = Math.random() * 90;
+    const isStar = i % 3 === 0;
+
+    const mote = document.createElement('span');
+    mote.className = isStar ? 'gold-burst-mote gold-burst-mote--star' : 'gold-burst-mote';
+    mote.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+    mote.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+    mote.style.setProperty('--size', `${size.toFixed(1)}px`);
+    mote.style.setProperty('--dur', `${Math.round(duration)}ms`);
+    mote.style.setProperty('--delay', `${Math.round(delay)}ms`);
+    mote.style.setProperty('--tone', tones[i % tones.length]);
+    container.appendChild(mote);
+  }
+
+  document.body.appendChild(container);
+  setTimeout(() => container.remove(), 1050);
+}

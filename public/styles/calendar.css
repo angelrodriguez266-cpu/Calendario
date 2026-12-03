@@ -314,7 +314,7 @@
   font-size: 1.2rem;
 }
 
-/* Modal individual de sorpresa */
+/* Modal individual de sorpresa — apertura cinematográfica tipo sobre/carta */
 .surprise-modal-overlay {
   position: fixed;
   inset: 0;
@@ -325,7 +325,19 @@
   align-items: center;
   justify-content: center;
   padding: clamp(1rem, 3vw, 2rem);
-  animation: calendarReveal var(--duration-normal) var(--ease-delicate);
+}
+
+.surprise-modal-overlay--fresh {
+  animation: modalBackdropFade 340ms var(--ease-delicate);
+}
+
+@keyframes modalBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .surprise-modal {
@@ -338,17 +350,75 @@
   border: 1px solid var(--oro-champan-85);
   box-shadow: var(--shadow-modal);
   color: var(--color-negro-calido);
-  animation: modalSlideUp var(--duration-normal) var(--ease-editorial);
+  transform-origin: center top;
 }
 
-@keyframes modalSlideUp {
+.surprise-modal--fresh {
+  animation: modalEnvelopeUnfold 540ms var(--ease-editorial);
+}
+
+.surprise-modal--fresh::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(198, 164, 111, 0.24) 48%,
+    transparent 76%
+  );
+  transform: translateX(-115%);
+  animation: modalGoldSheen 860ms var(--ease-editorial) 120ms forwards;
+  pointer-events: none;
+}
+
+@keyframes modalEnvelopeUnfold {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) rotateX(11deg) translate3d(0, 28px, 0) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(1100px) rotateX(-1.2deg) translate3d(0, -2px, 0) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalGoldSheen {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+/* Entrada escalonada de cada bloque dentro de la carta/sorpresa */
+.surprise-modal--fresh .surprise-modal__top {
+  animation: modalContentRise 420ms var(--ease-editorial) 60ms both;
+}
+
+.surprise-modal--fresh .surprise-modal__configured > * {
+  animation: modalContentRise 480ms var(--ease-editorial) both;
+}
+
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(1) { animation-delay: 110ms; }
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(2) { animation-delay: 170ms; }
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(3) { animation-delay: 230ms; }
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(4) { animation-delay: 290ms; }
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(5) { animation-delay: 350ms; }
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(6) { animation-delay: 410ms; }
+.surprise-modal--fresh .surprise-modal__configured > *:nth-child(n+7) { animation-delay: 460ms; }
+
+@keyframes modalContentRise {
   from {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.98);
+    transform: translate3d(0, 14px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -916,6 +986,120 @@
 
 .coupon-chosen-asset {
   margin-top: 0.25rem;
+  animation: couponAssetUnfold 520ms var(--ease-editorial) both;
+}
+
+/* Sello de cera M&A y ceremonia al elegir un cupón */
+.coupon-wax-stamp {
+  position: absolute;
+  top: -12px;
+  right: -10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #9b4254 0%, var(--color-borgona) 60%, #4e1d27 100%);
+  border: 1.5px solid var(--oro-champan-85);
+  box-shadow:
+    0 6px 14px rgba(120, 52, 65, 0.42),
+    inset 0 0 0 3px rgba(198, 164, 111, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-marfil);
+  font-family: var(--font-serif);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  transform: rotate(-8deg);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.coupon-wax-stamp--drop {
+  animation: waxStampDrop 560ms var(--ease-editorial) both;
+}
+
+@keyframes waxStampDrop {
+  0% {
+    opacity: 0;
+    transform: scale(2.2) rotate(-24deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.9) rotate(-5deg);
+  }
+  80% {
+    transform: scale(1.06) rotate(-10deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+.coupon-ticket--just-selected {
+  overflow: visible;
+  animation: couponSelectedPulse 720ms var(--ease-editorial);
+}
+
+@keyframes couponSelectedPulse {
+  0% {
+    transform: scale(0.97);
+    box-shadow: 0 0 0 0 rgba(198, 164, 111, 0.72);
+  }
+  45% {
+    transform: translateY(-3px) scale(1.02);
+    box-shadow:
+      0 14px 32px rgba(120, 52, 65, 0.28),
+      0 0 0 12px rgba(198, 164, 111, 0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.coupon-ticket--just-locked {
+  animation: couponSealAway 620ms var(--ease-editorial) both;
+}
+
+@keyframes couponSealAway {
+  0% {
+    opacity: 1;
+    filter: grayscale(0%);
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.975);
+  }
+  100% {
+    opacity: 0.52;
+    filter: grayscale(35%);
+    transform: scale(0.985);
+  }
+}
+
+@keyframes couponAssetUnfold {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surprise-modal-overlay--fresh,
+  .surprise-modal--fresh,
+  .surprise-modal--fresh::before,
+  .surprise-modal--fresh .surprise-modal__top,
+  .surprise-modal--fresh .surprise-modal__configured > *,
+  .coupon-wax-stamp--drop,
+  .coupon-ticket--just-selected,
+  .coupon-ticket--just-locked,
+  .coupon-chosen-asset {
+    animation: none !important;
+  }
 }
 
 .surprise-modal__pdf-link {

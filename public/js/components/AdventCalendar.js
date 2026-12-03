@@ -4,6 +4,7 @@ import {
   attachDepthParallax,
   attachScrollReveals,
   runCinematicTransition,
+  spawnGoldSparkleBurst,
 } from '../motion/MotionEngine.js';
 import { renderCalendarDayHtml } from './CalendarDay.js';
 import {
@@ -134,6 +135,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
   let cleanupReveals = () => {};
   let hasInitialGridRendered = false;
   let lastGridSignature = '';
+  let lastAnimatedModalKey = '';
   let whisperTimer = null;
   let pendingConfirmCouponId = null;
 
@@ -224,6 +226,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
     // 4. Modal individual del día
     if (!state.isLoadingDayDetail && !state.dayDetailError && !state.selectedDayDetail) {
       modalSlot.innerHTML = '';
+      lastAnimatedModalKey = '';
       document.body.style.overflow = '';
       return;
     }
@@ -519,11 +522,22 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
                   .map((coupon, idx) => {
                     const isSelected = coupon.status === 'selected';
                     const isLocked = coupon.status === 'locked';
+                    const justRedeemed = Boolean(state.justRedeemedCouponId);
+                    const isJustSelected = justRedeemed && isSelected;
+                    const isJustLocked = justRedeemed && isLocked;
                     const isConfirming =
                       !selectedCouponId && pendingConfirmCouponId === coupon.id;
 
                     return `
-                      <article class="coupon-ticket ${isSelected ? 'coupon-ticket--selected' : ''} ${isLocked ? 'coupon-ticket--locked' : ''}">
+                      <article
+                        class="coupon-ticket ${isSelected ? 'coupon-ticket--selected' : ''} ${isLocked ? 'coupon-ticket--locked' : ''} ${isJustSelected ? 'coupon-ticket--just-selected' : ''} ${isJustLocked ? 'coupon-ticket--just-locked' : ''}"
+                        data-coupon-card="${coupon.id}"
+                      >
+                        ${
+                          isSelected
+                            ? `<div class="coupon-wax-stamp ${isJustSelected ? 'coupon-wax-stamp--drop' : ''}" aria-hidden="true"><span>${escapeHtml(siteConfig.couple.monogram)}</span></div>`
+                            : ''
+                        }
                         <div class="coupon-ticket__head">
                           <span class="coupon-ticket__kicker">Cupón ${idx + 1}</span>
                           ${
@@ -668,19 +682,38 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
       }
     }
 
+    const currentModalKey = state.isLoadingDayDetail
+      ? 'loading'
+      : state.dayDetailError
+        ? `err:${state.dayDetailError}`
+        : `day:${state.selectedDayDetail?.day ?? 'none'}`;
+    const isFreshModalOpen = currentModalKey !== lastAnimatedModalKey;
+    lastAnimatedModalKey = currentModalKey;
+
     modalSlot.innerHTML = `
       <div
-        class="surprise-modal-overlay"
+        class="surprise-modal-overlay ${isFreshModalOpen ? 'surprise-modal-overlay--fresh' : ''}"
         data-modal-backdrop="true"
         role="dialog"
         aria-modal="true"
         aria-labelledby="surprise-modal-title"
       >
-        <div class="surprise-modal ${isNightTheme ? 'surprise-modal--night' : 'ivory-paper-surface'}">
+        <div class="surprise-modal ${isNightTheme ? 'surprise-modal--night' : 'ivory-paper-surface'} ${isFreshModalOpen ? 'surprise-modal--fresh' : ''}">
           ${modalInnerHtml}
         </div>
       </div>
     `;
+
+    if (state.justRedeemedCouponId) {
+      const chosenCard = modalSlot.querySelector(
+        `[data-coupon-card="${state.justRedeemedCouponId}"]`
+      );
+      if (chosenCard) {
+        requestAnimationFrame(() => {
+          spawnGoldSparkleBurst(chosenCard, { count: 22, spread: 105 });
+        });
+      }
+    }
   };
 
   const handleGridClick = (event) => {
@@ -701,13 +734,14 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
       return;
     }
 
-    // Día desbloqueado o disponible hoy: micro-apertura + modal de sorpresa
+    // Día desbloqueado o disponible hoy: puerta de Adviento 3D + destellos dorados + modal
     btn.classList.remove('calendar-day--opening');
     void btn.offsetWidth;
     btn.classList.add('calendar-day--opening');
+    spawnGoldSparkleBurst(btn, { count: 14, spread: 66 });
     setTimeout(() => {
       void calendarProvider.openDaySurprise(dayNumber);
-    }, 240);
+    }, 280);
   };
 
   const handleModalClick = (event) => {

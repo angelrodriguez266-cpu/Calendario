@@ -90,23 +90,30 @@
   transition-duration: 120ms;
 }
 
-/* Animación de apertura al seleccionar un día desbloqueado */
-.calendar-day--opening {
-  animation: cardOpenReveal 420ms var(--ease-editorial);
+/* Animación 3D tipo puerta de Adviento al abrir un día desbloqueado */
+.advent-calendar__grid-item {
+  perspective: 900px;
 }
 
-@keyframes cardOpenReveal {
+.calendar-day--opening {
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  animation: adventDoorOpen 480ms var(--ease-editorial);
+}
+
+@keyframes adventDoorOpen {
   0% {
-    transform: scale(0.955);
+    transform: perspective(900px) rotateY(0deg) scale(0.97);
   }
-  45% {
-    transform: translateY(-4px) scale(1.06);
+  48% {
+    transform: perspective(900px) rotateY(-24deg) translate3d(2px, -4px, 14px) scale(1.04);
     box-shadow:
-      0 14px 32px rgba(120, 52, 65, 0.30),
-      0 0 26px rgba(198, 164, 111, 0.58);
+      12px 16px 32px rgba(120, 52, 65, 0.30),
+      0 0 28px rgba(198, 164, 111, 0.65);
+    border-color: var(--color-oro-champan);
   }
   100% {
-    transform: translateY(-2px) scale(1.02);
+    transform: perspective(900px) rotateY(0deg) translate3d(0, -2px, 0) scale(1.01);
   }
 }
 
@@ -345,6 +352,50 @@
   50% {
     opacity: 1;
     transform: scale(1.18) rotate(22deg);
+  }
+}
+
+/* =========================================================================
+   4B. DÍA 24 — NOCHEBUENA (RESPLANDOR CÁLIDO DE VELA)
+   ========================================================================= */
+
+.calendar-day--eve {
+  border-color: rgba(198, 164, 111, 0.72);
+  background-image:
+    radial-gradient(circle at 50% 28%, rgba(198, 164, 111, 0.24) 0%, transparent 65%),
+    linear-gradient(165deg, rgba(255, 251, 244, 0.78) 0%, rgba(243, 235, 221, 0.56) 100%),
+    var(--paper-grain-svg);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 0 0 1px rgba(198, 164, 111, 0.42),
+    0 0 18px rgba(198, 164, 111, 0.16);
+}
+
+.calendar-day--eve.calendar-day--locked {
+  opacity: 0.88;
+}
+
+.calendar-day__milestone--eve {
+  color: var(--color-verde-noche);
+}
+
+.calendar-day__eve-halo {
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(198, 164, 111, 0.28) 0%, transparent 72%);
+  pointer-events: none;
+  animation: eveCandleBreath 4.2s ease-in-out infinite;
+}
+
+@keyframes eveCandleBreath {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
   }
 }
 

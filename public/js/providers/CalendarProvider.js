@@ -24,6 +24,7 @@ export class CalendarProvider {
       dayDetailError: null,
       isRedeemingCoupon: false,
       redeemCouponError: null,
+      justRedeemedCouponId: null,
       visitedDays: this.loadVisitedDays(),
       newlyUnlockedDay: null,
     };
@@ -304,8 +305,15 @@ export class CalendarProvider {
 
       this.state.isRedeemingCoupon = false;
       this.state.redeemCouponError = null;
+      this.state.justRedeemedCouponId = couponId;
       this.state.selectedDayDetail = payload;
       this.emit();
+
+      setTimeout(() => {
+        if (this.state.justRedeemedCouponId === couponId) {
+          this.state.justRedeemedCouponId = null;
+        }
+      }, 1800);
     } catch {
       this.state.isRedeemingCoupon = false;
       this.state.redeemCouponError =
@@ -320,6 +328,7 @@ export class CalendarProvider {
     this.state.dayDetailError = null;
     this.state.isRedeemingCoupon = false;
     this.state.redeemCouponError = null;
+    this.state.justRedeemedCouponId = null;
     this.emit();
   }
 }

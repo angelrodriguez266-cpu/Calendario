@@ -17,6 +17,7 @@ export function renderCalendarDayHtml(
   const isLocked = item.state === 'locked';
   const isToday = item.state === 'today';
   const isUnlocked = item.state === 'unlocked';
+  const isEve = item.day === 24;
   const isChristmas = item.specialMilestone === 'christmas';
   const isFinale = item.specialMilestone === 'finale';
 
@@ -25,6 +26,7 @@ export function renderCalendarDayHtml(
     isLocked ? 'calendar-day--locked' : 'calendar-day--interactive',
     isToday ? 'calendar-day--today' : '',
     isUnlocked ? 'calendar-day--unlocked' : '',
+    isEve ? 'calendar-day--eve' : '',
     isChristmas ? 'calendar-day--christmas' : '',
     isFinale ? 'calendar-day--finale' : '',
     isNewlyUnlocked ? 'calendar-day--unlocking' : '',
@@ -39,7 +41,9 @@ export function renderCalendarDayHtml(
       : `Día ${item.day} de diciembre, desbloqueado${isVisited ? ' y consultado' : ''}. Haz clic para volver a entrar`;
 
   let milestoneHtml = '';
-  if (isChristmas) {
+  if (isEve) {
+    milestoneHtml = `<span class="calendar-day__milestone calendar-day__milestone--eve">Nochebuena</span>`;
+  } else if (isChristmas) {
     milestoneHtml = `<span class="calendar-day__milestone">Navidad</span>`;
   } else if (isFinale) {
     milestoneHtml = `<span class="calendar-day__milestone">Cierre</span>`;
@@ -55,7 +59,7 @@ export function renderCalendarDayHtml(
         ${renderCheckMarkSvg(11)}
       </span>
     `;
-  } else if (isLocked && (isChristmas || isFinale)) {
+  } else if (isLocked && (isEve || isChristmas || isFinale)) {
     badgeHtml = `
       <span class="calendar-day__mini-lock">
         ${renderPadlockSvg({ size: 13 })}
@@ -66,6 +70,12 @@ export function renderCalendarDayHtml(
   let specialAtmosphereHtml = '';
   if (isToday) {
     specialAtmosphereHtml += `<span class="calendar-day__gold-mote" aria-hidden="true"></span>`;
+  }
+  if (isEve) {
+    specialAtmosphereHtml += `
+      <span class="calendar-day__eve-halo" aria-hidden="true"></span>
+      <span class="calendar-day__christmas-spark calendar-day__christmas-spark--a" aria-hidden="true">✦</span>
+    `;
   }
   if (isChristmas) {
     specialAtmosphereHtml += `
