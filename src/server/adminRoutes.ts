@@ -48,6 +48,56 @@ const VALID_STATUSES: Set<SurpriseStatus> = new Set([
   'published',
 ]);
 
+function normalizeAndValidateExternalUrl(
+  rawValue: unknown
+): { ok: true; url: string } | { ok: false; error: string } {
+  if (rawValue === undefined || rawValue === null) {
+    return { ok: true, url: '' };
+  }
+  if (typeof rawValue !== 'string') {
+    return { ok: false, error: 'El enlace debe ser una dirección web válida.' };
+  }
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return { ok: true, url: '' };
+  }
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return { ok: false, error: 'El enlace debe iniciar con https:// o http://.' };
+  }
+
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    if (/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/?#].*)?$/.test(candidate)) {
+      candidate = `https://${candidate}`;
+    } else {
+      return {
+        ok: false,
+        error: 'El enlace ingresado no es una URL válida (debe iniciar con https:// o http://).',
+      };
+    }
+  }
+
+  if (candidate.length > 2048) {
+    return { ok: false, error: 'El enlace es demasiado largo (máximo 2048 caracteres).' };
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { ok: false, error: 'Solo se permiten enlaces http:// o https://.' };
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return { ok: false, error: 'El enlace no parece tener un dominio válido.' };
+    }
+    return { ok: true, url: parsed.toString() };
+  } catch {
+    return {
+      ok: false,
+      error: 'El enlace ingresado no es una URL válida (debe iniciar con https:// o http://).',
+    };
+  }
+}
+
 function sendJson(
   res: ServerResponse,
   statusCode: number,
@@ -325,6 +375,36 @@ export async function handleAdminApiRequest(
           return;
         }
 
+        const rawContentData: Record<string, unknown> =
+          body.content_data && typeof body.content_data === 'object'
+            ? { ...(body.content_data as Record<string, unknown>) }
+            : {};
+
+        if ('videoUrl' in rawContentData) {
+          const urlCheck = normalizeAndValidateExternalUrl(rawContentData.videoUrl);
+          if (!urlCheck.ok) {
+            sendJson(res, 400, { error: urlCheck.error });
+            return;
+          }
+          if (urlCheck.url) {
+            rawContentData.videoUrl = urlCheck.url;
+          } else {
+            delete rawContentData.videoUrl;
+          }
+        }
+
+        if ('videoLinkLabel' in rawContentData) {
+          const rawLabel =
+            typeof rawContentData.videoLinkLabel === 'string'
+              ? rawContentData.videoLinkLabel.trim().slice(0, 120)
+              : '';
+          if (rawLabel) {
+            rawContentData.videoLinkLabel = rawLabel;
+          } else {
+            delete rawContentData.videoLinkLabel;
+          }
+        }
+
         const unlockAt =
           typeof body.unlock_at === 'string' && !Number.isNaN(Date.parse(body.unlock_at))
             ? body.unlock_at
@@ -337,10 +417,7 @@ export async function handleAdminApiRequest(
           subtitle: typeof body.subtitle === 'string' ? body.subtitle : null,
           description: typeof body.description === 'string' ? body.description : null,
           contentType,
-          contentData:
-            body.content_data && typeof body.content_data === 'object'
-              ? (body.content_data as Record<string, unknown>)
-              : {},
+          contentData: rawContentData,
           status,
         });
 

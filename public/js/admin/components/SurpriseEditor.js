@@ -6,6 +6,7 @@ import {
   uploadAdminFileWithProgress,
 } from '../adminApi.js';
 import { lucide } from '../lucideIcons.js';
+import { normalizeExternalUrl, parseMediaLink } from '../../utils/mediaLinkHelper.js';
 import { openSurprisePreviewModal } from './SurprisePreviewModal.js';
 
 function isoToBogotaDatetimeLocal(isoString, dayNumber) {
@@ -91,6 +92,98 @@ export async function mountSurpriseEditor(
 
   let autosaveTimer = null;
 
+  const getVideoLinkStatusMeta = (rawUrl) => {
+    const trimmed = String(rawUrl ?? '').trim();
+    if (!trimmed) {
+      return {
+        tone: 'empty',
+        text: '',
+        validUrl: '',
+      };
+    }
+    const check = normalizeExternalUrl(trimmed);
+    if (!check.valid) {
+      return {
+        tone: 'error',
+        text: check.error || 'El enlace no es válido.',
+        validUrl: '',
+      };
+    }
+    const parsed = parseMediaLink(check.url);
+    return {
+      tone: 'ok',
+      text: parsed?.hintText || 'Enlace válido listo para guardar.',
+      validUrl: check.url,
+    };
+  };
+
+  const renderExternalLinkFields = ({ isPrimaryVideo = false } = {}) => {
+    const d = formState.contentData;
+    const currentUrl = typeof d.videoUrl === 'string' ? d.videoUrl : '';
+    const currentLabel = typeof d.videoLinkLabel === 'string' ? d.videoLinkLabel : '';
+    const statusMeta = getVideoLinkStatusMeta(currentUrl);
+
+    return `
+      <div class="admin-alert admin-alert--warning editor-grid__full">
+        <span>${lucide.link}</span>
+        <span>
+          ${
+            isPrimaryVideo
+              ? '<strong>Más fácil que subir un video:</strong> pega aquí un enlace de YouTube, Google Drive, Vimeo, Loom, Spotify o cualquier web. Los videos de YouTube, Drive y Vimeo se reproducen directo dentro de la sorpresa. Subir un archivo abajo es totalmente opcional.'
+              : '<strong>Enlace en vez de video:</strong> si quieres incluir un video o sorpresa de este día mediante enlace (YouTube, Google Drive, Vimeo, Spotify o cualquier página) sin subir archivos pesados, pégalo aquí.'
+          }
+        </span>
+      </div>
+
+      <div class="admin-field editor-grid__full">
+        <label for="ed-video-url" class="admin-label">
+          ${isPrimaryVideo ? 'Enlace del video o página (URL)' : 'Enlace de video o página externa (opcional)'}
+        </label>
+        <div class="editor-link-row">
+          <div class="admin-input-wrap" style="flex:1;">
+            ${lucide.link}
+            <input
+              id="ed-video-url"
+              type="url"
+              class="admin-input"
+              placeholder="Ej: https://youtu.be/... o https://drive.google.com/file/d/..."
+              value="${escapeHtml(currentUrl)}"
+            />
+          </div>
+          <a
+            id="ed-video-test-link"
+            href="${escapeHtml(statusMeta.validUrl || '#')}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="admin-btn admin-btn--secondary admin-btn--sm"
+            style="text-decoration:none;white-space:nowrap;"
+            ${statusMeta.validUrl ? '' : 'hidden'}
+          >
+            ${lucide.externalLink}
+            <span>Probar enlace</span>
+          </a>
+        </div>
+        <div
+          id="ed-video-url-status"
+          class="editor-link-status ${statusMeta.tone === 'error' ? 'editor-link-status--error' : statusMeta.tone === 'ok' ? 'editor-link-status--ok' : ''}"
+          ${statusMeta.text ? '' : 'hidden'}
+        >${escapeHtml(statusMeta.text)}</div>
+      </div>
+
+      <div class="admin-field editor-grid__full">
+        <label for="ed-video-link-label" class="admin-label">Texto del botón o título del enlace (opcional)</label>
+        <input
+          id="ed-video-link-label"
+          type="text"
+          class="admin-input"
+          maxlength="120"
+          placeholder="Ej: Ver nuestro video especial"
+          value="${escapeHtml(currentLabel)}"
+        />
+      </div>
+    `;
+  };
+
   const renderDynamicTypeFields = () => {
     const d = formState.contentData;
     switch (formState.contentType) {
@@ -106,12 +199,7 @@ export async function mountSurpriseEditor(
           </div>
         `;
       case 'video':
-        return `
-          <div class="admin-alert admin-alert--warning editor-grid__full">
-            <span>${lucide.film}</span>
-            <span>Adjunta abajo tu archivo de video (MP4/WEBM) y, si deseas, una imagen de portada (rol: Portada).</span>
-          </div>
-        `;
+        return renderExternalLinkFields({ isPrimaryVideo: true });
       case 'audio':
         return `
           <div class="admin-alert admin-alert--warning editor-grid__full">
@@ -420,9 +508,23 @@ export async function mountSurpriseEditor(
           </div>
         </section>
 
+        ${
+          formState.contentType !== 'video'
+            ? `
+              <!-- Enlace externo / video por link (disponible en cualquier día) -->
+              <section class="editor-section">
+                <h2 class="editor-section__heading">Enlace de video o link externo (opcional)</h2>
+                <div class="editor-grid">
+                  ${renderExternalLinkFields({ isPrimaryVideo: false })}
+                </div>
+              </section>
+            `
+            : ''
+        }
+
         <!-- Archivos adjuntos privados (Supabase Storage) -->
         <section class="editor-section">
-          <h2 class="editor-section__heading">Archivos adjuntos privados</h2>
+          <h2 class="editor-section__heading">Archivos adjuntos privados (opcional)</h2>
 
           <div class="editor-grid">
             <div class="admin-field">
@@ -489,12 +591,16 @@ export async function mountSurpriseEditor(
     const descEl = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-description'));
     const statusEl = /** @type {HTMLSelectElement | null} */ (container.querySelector('#ed-status'));
     const unlockEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-unlock-at'));
+    const videoUrlEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-video-url'));
+    const videoLabelEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-video-link-label'));
 
     if (titleEl) formState.title = titleEl.value;
     if (subEl) formState.subtitle = subEl.value;
     if (descEl) formState.description = descEl.value;
     if (statusEl) formState.status = statusEl.value;
     if (unlockEl) formState.unlockLocal = unlockEl.value;
+    if (videoUrlEl) formState.contentData.videoUrl = videoUrlEl.value.trim();
+    if (videoLabelEl) formState.contentData.videoLinkLabel = videoLabelEl.value.trim();
 
     if (formState.contentType === 'letter') {
       const bodyEl = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-letter-body'));
@@ -546,6 +652,33 @@ export async function mountSurpriseEditor(
       return false;
     }
 
+    const rawVideoUrl = typeof formState.contentData.videoUrl === 'string'
+      ? formState.contentData.videoUrl.trim()
+      : '';
+    const linkCheck = normalizeExternalUrl(rawVideoUrl);
+    if (!linkCheck.valid) {
+      if (!silentAutosave && alertBox) {
+        alertBox.innerHTML = `<span>${lucide.alert}</span><span>${escapeHtml(linkCheck.error || 'El enlace ingresado no es válido.')}</span>`;
+        alertBox.hidden = false;
+      }
+      return false;
+    }
+
+    const contentDataToSave = { ...formState.contentData };
+    if (linkCheck.url) {
+      contentDataToSave.videoUrl = linkCheck.url;
+      formState.contentData.videoUrl = linkCheck.url;
+    } else {
+      delete contentDataToSave.videoUrl;
+      delete formState.contentData.videoUrl;
+    }
+    if (typeof contentDataToSave.videoLinkLabel === 'string' && contentDataToSave.videoLinkLabel.trim()) {
+      contentDataToSave.videoLinkLabel = contentDataToSave.videoLinkLabel.trim();
+    } else {
+      delete contentDataToSave.videoLinkLabel;
+      delete formState.contentData.videoLinkLabel;
+    }
+
     if (alertBox) alertBox.hidden = true;
 
     const unlockIso = formState.unlockLocal
@@ -559,7 +692,7 @@ export async function mountSurpriseEditor(
         subtitle: formState.subtitle.trim() || null,
         description: formState.description.trim() || null,
         content_type: formState.contentType,
-        content_data: formState.contentData,
+        content_data: contentDataToSave,
         status: overrideStatus || formState.status,
         unlock_at: unlockIso,
       }),
@@ -706,6 +839,28 @@ export async function mountSurpriseEditor(
       syncFormStateFromDom();
       formState.contentType = typeSelect.value;
       renderEditor();
+    });
+
+    const videoUrlInput = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-video-url'));
+    const videoUrlStatus = /** @type {HTMLElement | null} */ (container.querySelector('#ed-video-url-status'));
+    const videoTestLink = /** @type {HTMLAnchorElement | null} */ (container.querySelector('#ed-video-test-link'));
+    videoUrlInput?.addEventListener('input', () => {
+      const meta = getVideoLinkStatusMeta(videoUrlInput.value);
+      if (videoUrlStatus) {
+        videoUrlStatus.textContent = meta.text;
+        videoUrlStatus.hidden = !meta.text;
+        videoUrlStatus.classList.toggle('editor-link-status--ok', meta.tone === 'ok');
+        videoUrlStatus.classList.toggle('editor-link-status--error', meta.tone === 'error');
+      }
+      if (videoTestLink) {
+        if (meta.validUrl) {
+          videoTestLink.href = meta.validUrl;
+          videoTestLink.hidden = false;
+        } else {
+          videoTestLink.href = '#';
+          videoTestLink.hidden = true;
+        }
+      }
     });
 
     previewBtn?.addEventListener('click', async () => {

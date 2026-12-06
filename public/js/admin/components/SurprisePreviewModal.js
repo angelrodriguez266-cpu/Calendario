@@ -1,5 +1,6 @@
 import { escapeHtml } from '../adminApi.js';
 import { lucide } from '../lucideIcons.js';
+import { renderMediaLinkHtml } from '../../utils/mediaLinkHelper.js';
 
 /**
  * Vista previa fiel al diseño público de María (sin publicar ni desbloquear).
@@ -135,6 +136,14 @@ export function openSurprisePreviewModal({
     return '';
   };
 
+  const mediaLinkHtml = contentData?.videoUrl
+    ? renderMediaLinkHtml({
+        url: contentData.videoUrl,
+        label: contentData.videoLinkLabel,
+        title: title || `Sorpresa del Día ${dayNumber}`,
+      })
+    : '';
+
   const mediaHtml = generalFiles.map(renderSingleMediaFile).join('');
 
   const renderCouponPreviewSection = () => {
@@ -250,8 +259,9 @@ export function openSurprisePreviewModal({
           }
 
           ${introDedication}
-          <div>${paragraphsHtml || (rawCoupons.length > 0 ? '' : '<p style="opacity:0.68;font-style:italic;">Agrega un texto o dedicatoria para visualizarlo aquí.</p>')}</div>
+          <div>${paragraphsHtml || (rawCoupons.length > 0 || mediaLinkHtml ? '' : '<p style="opacity:0.68;font-style:italic;">Agrega un texto o dedicatoria para visualizarlo aquí.</p>')}</div>
           ${renderCouponPreviewSection()}
+          ${mediaLinkHtml}
           ${mediaHtml}
           ${signatureHtml}
         </article>

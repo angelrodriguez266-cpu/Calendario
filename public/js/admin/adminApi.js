@@ -9,7 +9,7 @@ export function escapeHtml(value) {
 
 export const CONTENT_TYPE_LABELS = {
   letter: 'Carta',
-  video: 'Video',
+  video: 'Video o enlace',
   audio: 'Audio',
   gallery: 'Fotografía o galería',
   coupon: 'Cupón o experiencia',

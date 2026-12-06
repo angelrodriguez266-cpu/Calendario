@@ -157,6 +157,11 @@ export async function mountAdminCalendarManager(
                 <div class="admin-day-row__meta">
                   <span>${typeLabel}</span>
                   ${
+                    s && s.content_data?.videoUrl
+                      ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;">${lucide.link} Enlace</span>`
+                      : ''
+                  }
+                  ${
                     s && s.files_count > 0
                       ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;">${lucide.paperclip} ${s.files_count} archivo(s)</span>`
                       : ''

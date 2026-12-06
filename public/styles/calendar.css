@@ -599,6 +599,114 @@
   object-fit: cover;
 }
 
+/* Reproductor embebido y tarjeta para enlaces de video / externos */
+.surprise-modal__embed-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #141916;
+}
+
+.surprise-modal__embed-frame--vertical {
+  aspect-ratio: 9 / 16;
+  max-height: 460px;
+  margin-inline: auto;
+}
+
+.surprise-modal__embed-frame--spotify-compact {
+  aspect-ratio: auto;
+  height: 152px;
+  background: transparent;
+}
+
+.surprise-modal__embed-frame--spotify-tall {
+  aspect-ratio: auto;
+  height: 352px;
+  background: transparent;
+}
+
+.surprise-modal__embed-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+.surprise-modal__link-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 1rem 1.2rem;
+  border-radius: var(--radius-sm);
+  background: rgba(243, 235, 221, 0.78);
+  border: 1px solid var(--oro-champan-85);
+  box-shadow: 0 6px 18px rgba(41, 39, 36, 0.08);
+}
+
+.surprise-modal__link-card-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.surprise-modal__link-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(120, 52, 65, 0.12);
+  border: 1px solid rgba(120, 52, 65, 0.25);
+  color: var(--color-borgona);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.surprise-modal__link-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.surprise-modal__link-card-kicker {
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-verde-noche);
+}
+
+.surprise-modal__link-card-title {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  color: var(--color-negro-calido);
+  line-height: 1.3;
+}
+
+.surprise-modal--night .surprise-modal__link-card {
+  background: rgba(243, 235, 221, 0.1);
+  border-color: var(--oro-champan-55);
+}
+
+.surprise-modal--night .surprise-modal__link-card-icon {
+  background: rgba(198, 164, 111, 0.16);
+  border-color: var(--oro-champan-55);
+  color: var(--color-oro-champan);
+}
+
+.surprise-modal--night .surprise-modal__link-card-kicker {
+  color: var(--color-oro-champan);
+}
+
+.surprise-modal--night .surprise-modal__link-card-title {
+  color: var(--color-marfil);
+}
+
 .surprise-modal__audio-box {
   padding: 0.85rem;
   border-radius: var(--radius-sm);

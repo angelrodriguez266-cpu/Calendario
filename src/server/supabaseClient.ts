@@ -980,7 +980,26 @@ export async function getPublicUnlockedDayFromSupabase(
       `surprise_files?surprise_id=eq.${encodeURIComponent(surprise.id)}&select=*&order=display_order.asc,created_at.asc`
     );
 
-    const data = surprise.content_data || {};
+    const data: Record<string, unknown> = { ...(surprise.content_data || {}) };
+    if (typeof data.videoUrl === 'string') {
+      const trimmedUrl = data.videoUrl.trim();
+      let safeUrl = '';
+      if (trimmedUrl) {
+        try {
+          const parsed = new URL(trimmedUrl);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            safeUrl = parsed.toString();
+          }
+        } catch {
+          safeUrl = '';
+        }
+      }
+      if (safeUrl) {
+        data.videoUrl = safeUrl;
+      } else {
+        delete data.videoUrl;
+      }
+    }
     const storedCoupons =
       surprise.content_type === 'coupon' ? normalizeStoredCoupons(data.coupons) : [];
     const couponFileIds = new Set(

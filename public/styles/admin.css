@@ -976,6 +976,175 @@
   margin-top: 0.25rem;
 }
 
+/* Campo de enlace de video / URL externa en el editor y vista previa */
+.editor-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.editor-link-status {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  margin-top: 0.15rem;
+}
+
+.editor-link-status--ok {
+  color: var(--color-verde-noche);
+}
+
+.editor-link-status--error {
+  color: var(--color-borgona);
+}
+
+.admin-modal .surprise-modal__media {
+  margin: 0.85rem 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--oro-champan-55);
+  box-shadow: 0 8px 24px rgba(41, 39, 36, 0.12);
+  background: rgba(41, 39, 36, 0.05);
+}
+
+.admin-modal .surprise-modal__video {
+  width: 100%;
+  display: block;
+  max-height: 420px;
+}
+
+.admin-modal .surprise-modal__embed-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #141916;
+}
+
+.admin-modal .surprise-modal__embed-frame--vertical {
+  aspect-ratio: 9 / 16;
+  max-height: 460px;
+  margin-inline: auto;
+}
+
+.admin-modal .surprise-modal__embed-frame--spotify-compact {
+  aspect-ratio: auto;
+  height: 152px;
+  background: transparent;
+}
+
+.admin-modal .surprise-modal__embed-frame--spotify-tall {
+  aspect-ratio: auto;
+  height: 352px;
+  background: transparent;
+}
+
+.admin-modal .surprise-modal__embed-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+.admin-modal .surprise-modal__media-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  background: rgba(243, 235, 221, 0.72);
+  font-size: 0.82rem;
+  color: var(--color-verde-noche);
+}
+
+.admin-modal .surprise-modal__media-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+.admin-modal .surprise-modal__media-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.8rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--oro-champan-85);
+  background: var(--color-marfil);
+  color: var(--color-borgona);
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.admin-modal .surprise-modal__link-card {
+  margin: 0.9rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.95rem 1.15rem;
+  border-radius: 12px;
+  background: rgba(243, 235, 221, 0.78);
+  border: 1px solid var(--oro-champan-85);
+  color: var(--color-negro-calido);
+}
+
+.admin-modal .surprise-modal__link-card-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.admin-modal .surprise-modal__link-card-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(120, 52, 65, 0.12);
+  border: 1px solid rgba(120, 52, 65, 0.25);
+  color: var(--color-borgona);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-modal .surprise-modal__link-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.admin-modal .surprise-modal__link-card-kicker {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-verde-noche);
+}
+
+.admin-modal .surprise-modal__link-card-title {
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  color: var(--color-negro-calido);
+}
+
+.admin-modal .surprise-modal__link-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-borgona);
+  color: var(--color-marfil);
+  text-decoration: none;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
 /* =========================================================================
    MOTION GRAPHICS Y MICROINTERACCIONES DEL PANEL /ADMIN
    ========================================================================= */

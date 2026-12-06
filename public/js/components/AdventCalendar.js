@@ -16,6 +16,7 @@ import {
   renderPineBoughCorner,
   renderRomanticHeartSvg,
 } from './DecorativeElements.js';
+import { renderMediaLinkHtml } from '../utils/mediaLinkHelper.js';
 
 const LOCKED_DAY_WHISPER = 'Esta sorpresa todavía está esperando su momento';
 
@@ -292,6 +293,13 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
         const paragraphs = (detail.bodyParagraphs || [])
           .map((p) => `<p class="surprise-modal__paragraph">${escapeHtml(p)}</p>`)
           .join('');
+        const mediaLinkHtml = detail.contentData?.videoUrl
+          ? renderMediaLinkHtml({
+              url: detail.contentData.videoUrl,
+              label: detail.contentData.videoLinkLabel,
+              title: detail.title || `Sorpresa del Día ${detail.day}`,
+            })
+          : '';
         const mediaItems = (detail.mediaUrls || [])
           .map((asset) => {
             const safeCaption = asset.caption || detail.title || 'Recuerdo';
@@ -645,6 +653,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
             ${subtitleHtml}
             ${dedicationHtml}
             ${paragraphs}
+            ${mediaLinkHtml}
             ${mediaItems}
             ${couponOptions}
             ${signature}

@@ -1260,7 +1260,26 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
     const rawFiles = await supabaseRest(
       `surprise_files?surprise_id=eq.${encodeURIComponent(surprise.id)}&select=*&order=display_order.asc,created_at.asc`
     );
-    const data = surprise.content_data || {};
+    const data = { ...surprise.content_data || {} };
+    if (typeof data.videoUrl === "string") {
+      const trimmedUrl = data.videoUrl.trim();
+      let safeUrl = "";
+      if (trimmedUrl) {
+        try {
+          const parsed = new URL(trimmedUrl);
+          if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            safeUrl = parsed.toString();
+          }
+        } catch {
+          safeUrl = "";
+        }
+      }
+      if (safeUrl) {
+        data.videoUrl = safeUrl;
+      } else {
+        delete data.videoUrl;
+      }
+    }
     const storedCoupons = surprise.content_type === "coupon" ? normalizeStoredCoupons(data.coupons) : [];
     const couponFileIds = new Set(
       storedCoupons.map((c) => c.fileId).filter((id) => Boolean(id))
@@ -1369,6 +1388,50 @@ var VALID_STATUSES = /* @__PURE__ */ new Set([
   "scheduled",
   "published"
 ]);
+function normalizeAndValidateExternalUrl(rawValue) {
+  if (rawValue === void 0 || rawValue === null) {
+    return { ok: true, url: "" };
+  }
+  if (typeof rawValue !== "string") {
+    return { ok: false, error: "El enlace debe ser una direcci\xF3n web v\xE1lida." };
+  }
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return { ok: true, url: "" };
+  }
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return { ok: false, error: "El enlace debe iniciar con https:// o http://." };
+  }
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    if (/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/?#].*)?$/.test(candidate)) {
+      candidate = `https://${candidate}`;
+    } else {
+      return {
+        ok: false,
+        error: "El enlace ingresado no es una URL v\xE1lida (debe iniciar con https:// o http://)."
+      };
+    }
+  }
+  if (candidate.length > 2048) {
+    return { ok: false, error: "El enlace es demasiado largo (m\xE1ximo 2048 caracteres)." };
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { ok: false, error: "Solo se permiten enlaces http:// o https://." };
+    }
+    if (!parsed.hostname || !parsed.hostname.includes(".")) {
+      return { ok: false, error: "El enlace no parece tener un dominio v\xE1lido." };
+    }
+    return { ok: true, url: parsed.toString() };
+  } catch {
+    return {
+      ok: false,
+      error: "El enlace ingresado no es una URL v\xE1lida (debe iniciar con https:// o http://)."
+    };
+  }
+}
 function sendJson(res, statusCode, data, extraHeaders) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -1597,6 +1660,27 @@ async function handleAdminApiRequest(req, res, pathname) {
           sendJson(res, 400, { error: "Estado de publicaci\xF3n no v\xE1lido." });
           return;
         }
+        const rawContentData = body.content_data && typeof body.content_data === "object" ? { ...body.content_data } : {};
+        if ("videoUrl" in rawContentData) {
+          const urlCheck = normalizeAndValidateExternalUrl(rawContentData.videoUrl);
+          if (!urlCheck.ok) {
+            sendJson(res, 400, { error: urlCheck.error });
+            return;
+          }
+          if (urlCheck.url) {
+            rawContentData.videoUrl = urlCheck.url;
+          } else {
+            delete rawContentData.videoUrl;
+          }
+        }
+        if ("videoLinkLabel" in rawContentData) {
+          const rawLabel = typeof rawContentData.videoLinkLabel === "string" ? rawContentData.videoLinkLabel.trim().slice(0, 120) : "";
+          if (rawLabel) {
+            rawContentData.videoLinkLabel = rawLabel;
+          } else {
+            delete rawContentData.videoLinkLabel;
+          }
+        }
         const unlockAt = typeof body.unlock_at === "string" && !Number.isNaN(Date.parse(body.unlock_at)) ? body.unlock_at : void 0;
         const saved = await upsertAdminDaySurprise({
           dayNumber,
@@ -1605,7 +1689,7 @@ async function handleAdminApiRequest(req, res, pathname) {
           subtitle: typeof body.subtitle === "string" ? body.subtitle : null,
           description: typeof body.description === "string" ? body.description : null,
           contentType,
-          contentData: body.content_data && typeof body.content_data === "object" ? body.content_data : {},
+          contentData: rawContentData,
           status
         });
         sendJson(res, 200, saved);
