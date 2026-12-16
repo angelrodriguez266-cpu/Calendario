@@ -23,6 +23,7 @@ function getDefaultIconForDay(day: number): DayCardIconType {
 }
 
 function getSpecialMilestone(day: number): SpecialMilestone {
+  if (day === 24) return 'eve';
   if (day === 25) return 'christmas';
   if (day === 31) return 'finale';
   return null;

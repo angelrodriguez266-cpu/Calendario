@@ -17,6 +17,7 @@ function getDefaultIconForDay(day) {
   return ICON_ROTATION[(day - 1) % ICON_ROTATION.length];
 }
 function getSpecialMilestone(day) {
+  if (day === 24) return "eve";
   if (day === 25) return "christmas";
   if (day === 31) return "finale";
   return null;
@@ -998,7 +999,7 @@ async function upsertAdminDaySurprise(input) {
   );
   const prevData = existing?.[0]?.content_data || {};
   const mergedContentData = { ...input.contentData ?? {} };
-  if (input.contentType === "coupon" && prevData.selectedCouponId && mergedContentData.selectedCouponId === void 0) {
+  if ((input.contentType === "coupon" || input.contentType === "special") && prevData.selectedCouponId && mergedContentData.selectedCouponId === void 0) {
     mergedContentData.selectedCouponId = prevData.selectedCouponId;
     mergedContentData.selectedAt = prevData.selectedAt ?? null;
   }
@@ -1205,7 +1206,7 @@ async function redeemPublicCouponInSupabase(dayNumber, couponId, clock) {
     `surprises?calendar_day_id=eq.${encodeURIComponent(day.id)}&status=in.(scheduled,published)&select=*`
   );
   const surprise = surpriseRows?.[0];
-  if (!surprise || surprise.content_type !== "coupon") {
+  if (!surprise || surprise.content_type !== "coupon" && surprise.content_type !== "special") {
     return { ok: false, status: 404, error: "Este d\xEDa no tiene cupones disponibles para elegir." };
   }
   const data = { ...surprise.content_data || {} };
@@ -1280,7 +1281,8 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
         delete data.videoUrl;
       }
     }
-    const storedCoupons = surprise.content_type === "coupon" ? normalizeStoredCoupons(data.coupons) : [];
+    const supportsCoupons = surprise.content_type === "coupon" || surprise.content_type === "special" && data.includeCoupons !== false;
+    const storedCoupons = supportsCoupons ? normalizeStoredCoupons(data.coupons) : [];
     const couponFileIds = new Set(
       storedCoupons.map((c) => c.fileId).filter((id) => Boolean(id))
     );
@@ -1288,7 +1290,7 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
     const selectedCouponId = data.selectedCouponId === "coupon_1" || data.selectedCouponId === "coupon_2" ? data.selectedCouponId : null;
     const selectedAt = typeof data.selectedAt === "string" ? data.selectedAt : null;
     let couponChoice;
-    if (surprise.content_type === "coupon" && storedCoupons.length > 0) {
+    if (supportsCoupons && storedCoupons.length > 0) {
       const publicCoupons = await Promise.all(
         storedCoupons.map(async (c) => {
           const attachedFile = c.fileId ? fileById.get(c.fileId) : void 0;
@@ -1356,7 +1358,7 @@ async function getPublicUnlockedDayFromSupabase(dayNumber, clock) {
       day: dayNumber,
       dateLabel: `${dayNumber} de diciembre de 2026`,
       state: clock.calendarPhase === "december_active" && clock.day === dayNumber ? "today" : "unlocked",
-      specialMilestone: dayNumber === 25 ? "christmas" : dayNumber === 31 ? "finale" : null,
+      specialMilestone: dayNumber === 24 ? "eve" : dayNumber === 25 ? "christmas" : dayNumber === 31 ? "finale" : null,
       isConfigured: true,
       contentType: mappedType,
       title: surprise.title,

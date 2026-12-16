@@ -251,7 +251,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
     `;
 
     let modalInnerHtml = '';
-    let isNightTheme = false;
+    let modalThemeClass = 'ivory-paper-surface';
 
     if (state.isLoadingDayDetail) {
       modalInnerHtml = `<p class="advent-calendar__status-msg">Abriendo sorpresa...</p>`;
@@ -267,12 +267,34 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
       `;
     } else if (state.selectedDayDetail) {
       const detail = state.selectedDayDetail;
-      isNightTheme =
-        detail.isConfigured && detail.contentData?.highlightStyle === 'night';
+      const highlightStyle = detail.contentData?.highlightStyle;
+      const isSpecialMilestone =
+        detail.day === 24 || detail.day === 25 || detail.day === 31;
+
+      if (detail.isConfigured && highlightStyle === 'night') {
+        modalThemeClass = 'surprise-modal--night';
+      } else if (detail.isConfigured && highlightStyle !== 'gold') {
+        if (detail.day === 24) {
+          modalThemeClass = 'ivory-paper-surface surprise-modal--eve';
+        } else if (detail.day === 25) {
+          modalThemeClass = 'surprise-modal--night surprise-modal--christmas';
+        } else if (detail.day === 31) {
+          modalThemeClass = 'surprise-modal--night surprise-modal--finale';
+        }
+      }
+
+      const ribbonText =
+        detail.day === 24
+          ? 'Nochebuena · Día 24'
+          : detail.day === 25
+            ? 'Navidad · Día 25'
+            : detail.day === 31
+              ? 'Gran Cierre · Día 31'
+              : `Día ${escapeHtml(detail.day)}`;
 
       const topRow = `
         <div class="surprise-modal__top">
-          <span class="surprise-modal__ribbon">Día ${escapeHtml(detail.day)}</span>
+          <span class="surprise-modal__ribbon ${isSpecialMilestone ? 'surprise-modal__ribbon--special' : ''}">${ribbonText}</span>
           <span class="surprise-modal__date">${escapeHtml(detail.dateLabel)}</span>
           <button
             type="button"
@@ -300,106 +322,177 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
               title: detail.title || `Sorpresa del Día ${detail.day}`,
             })
           : '';
-        const mediaItems = (detail.mediaUrls || [])
-          .map((asset) => {
-            const safeCaption = asset.caption || detail.title || 'Recuerdo';
-            const dlUrl = asset.downloadUrl || asset.url;
 
-            if (asset.kind === 'image') {
-              return `
-                <figure class="surprise-modal__media">
-                  <img src="${escapeHtml(asset.url)}" alt="${escapeHtml(safeCaption)}" class="surprise-modal__img" loading="lazy" />
-                  <figcaption class="surprise-modal__media-footer">
-                    <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
-                    <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
-                      ${downloadIconSvg}
-                      <span>Descargar foto</span>
-                    </a>
-                  </figcaption>
-                </figure>
-              `;
-            }
-            if (asset.kind === 'video') {
-              return `
-                <div class="surprise-modal__media">
-                  <video controls playsinline preload="metadata" class="surprise-modal__video">
-                    <source src="${escapeHtml(asset.url)}" type="${escapeHtml(asset.mimeType)}" />
-                  </video>
-                  <div class="surprise-modal__media-footer">
-                    <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
-                    <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
-                      ${downloadIconSvg}
-                      <span>Descargar video</span>
-                    </a>
-                  </div>
+        const allMedia = detail.mediaUrls || [];
+        const images = allMedia.filter((a) => a.kind === 'image');
+        const videos = allMedia.filter((a) => a.kind === 'video');
+        const audios = allMedia.filter((a) => a.kind === 'audio');
+        const pdfs = allMedia.filter(
+          (a) =>
+            a.kind === 'pdf' ||
+            a.mimeType === 'application/pdf' ||
+            (a.url && a.url.toLowerCase().includes('.pdf'))
+        );
+
+        const mediaCategoryCount =
+          (images.length > 0 ? 1 : 0) +
+          (videos.length > 0 ? 1 : 0) +
+          (audios.length > 0 ? 1 : 0) +
+          (pdfs.length > 0 ? 1 : 0);
+        const useChapterHeadings = isSpecialMilestone || mediaCategoryCount > 1 || allMedia.length > 1;
+
+        const renderSectionHeading = (label, icon) =>
+          useChapterHeadings
+            ? `
+              <div class="surprise-modal__section-head">
+                ${renderDayThematicIconSvg(icon, { size: 16 })}
+                <span>${label}</span>
+              </div>
+            `
+            : '';
+
+        const imagesSection =
+          images.length > 0
+            ? `
+              <div class="surprise-modal__chapter">
+                ${renderSectionHeading(images.length > 1 ? 'Galería de recuerdos' : 'Un recuerdo especial', 'sparkle')}
+                <div class="${images.length > 1 ? 'surprise-modal__gallery' : ''}">
+                  ${images
+                    .map((asset) => {
+                      const safeCaption = asset.caption || detail.title || 'Recuerdo';
+                      const dlUrl = asset.downloadUrl || asset.url;
+                      return `
+                        <figure class="surprise-modal__media">
+                          <img src="${escapeHtml(asset.url)}" alt="${escapeHtml(safeCaption)}" class="surprise-modal__img" loading="lazy" />
+                          <figcaption class="surprise-modal__media-footer">
+                            <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
+                            <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
+                              ${downloadIconSvg}
+                              <span>Descargar</span>
+                            </a>
+                          </figcaption>
+                        </figure>
+                      `;
+                    })
+                    .join('')}
                 </div>
-              `;
-            }
-            if (asset.kind === 'audio') {
-              return `
-                <div class="surprise-modal__audio-box">
-                  <audio controls preload="metadata" class="surprise-modal__audio">
-                    <source src="${escapeHtml(asset.url)}" type="${escapeHtml(asset.mimeType)}" />
-                  </audio>
-                  <div class="surprise-modal__media-footer surprise-modal__media-footer--inline">
-                    <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
-                    <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
-                      ${downloadIconSvg}
-                      <span>Descargar audio</span>
-                    </a>
-                  </div>
-                </div>
-              `;
-            }
-            if (
-              asset.kind === 'pdf' ||
-              asset.mimeType === 'application/pdf' ||
-              (asset.url && asset.url.toLowerCase().includes('.pdf'))
-            ) {
-              return `
-                <div class="surprise-modal__pdf-container">
-                  <div class="surprise-modal__pdf-viewer-wrap">
-                    <iframe
-                      src="${escapeHtml(asset.url)}#toolbar=1&navpanes=0"
-                      title="${escapeHtml(asset.caption || 'Carta en PDF')}"
-                      class="surprise-modal__pdf-iframe"
-                    ></iframe>
-                  </div>
-                  <div class="surprise-modal__pdf-bar">
-                    <span class="surprise-modal__pdf-title">
-                      ${renderDayThematicIconSvg('letter', { size: 18 })}
-                      <span>${escapeHtml(asset.caption || 'Nuestra carta especial en PDF')}</span>
-                    </span>
-                    <div class="surprise-modal__pdf-actions">
-                      <a
-                        href="${escapeHtml(asset.url)}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="surprise-modal__pdf-action surprise-modal__pdf-action--secondary"
-                      >
-                        ${openIconSvg}
-                        <span>Abrir completo</span>
-                      </a>
-                      <a
-                        href="${escapeHtml(dlUrl)}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="surprise-modal__pdf-action"
-                      >
-                        ${downloadIconSvg}
-                        <span>Descargar PDF</span>
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }
-            return '';
-          })
-          .join('');
+              </div>
+            `
+            : '';
+
+        const videosSection =
+          videos.length > 0
+            ? `
+              <div class="surprise-modal__chapter">
+                ${renderSectionHeading(videos.length > 1 ? 'Nuestros videos' : 'Un momento en video', 'star-christmas')}
+                ${videos
+                  .map((asset) => {
+                    const safeCaption = asset.caption || detail.title || 'Video';
+                    const dlUrl = asset.downloadUrl || asset.url;
+                    return `
+                      <div class="surprise-modal__media">
+                        <video controls playsinline preload="metadata" class="surprise-modal__video">
+                          <source src="${escapeHtml(asset.url)}" type="${escapeHtml(asset.mimeType)}" />
+                        </video>
+                        <div class="surprise-modal__media-footer">
+                          <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
+                          <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
+                            ${downloadIconSvg}
+                            <span>Descargar video</span>
+                          </a>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            `
+            : '';
+
+        const audiosSection =
+          audios.length > 0
+            ? `
+              <div class="surprise-modal__chapter">
+                ${renderSectionHeading(audios.length > 1 ? 'Notas de voz para ti' : 'Para que me escuches', 'heart')}
+                ${audios
+                  .map((asset) => {
+                    const safeCaption = asset.caption || detail.title || 'Audio';
+                    const dlUrl = asset.downloadUrl || asset.url;
+                    return `
+                      <div class="surprise-modal__audio-box">
+                        <audio controls preload="metadata" class="surprise-modal__audio">
+                          <source src="${escapeHtml(asset.url)}" type="${escapeHtml(asset.mimeType)}" />
+                        </audio>
+                        <div class="surprise-modal__media-footer surprise-modal__media-footer--inline">
+                          <span class="surprise-modal__media-name">${escapeHtml(safeCaption)}</span>
+                          <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer" class="surprise-modal__media-download">
+                            ${downloadIconSvg}
+                            <span>Descargar audio</span>
+                          </a>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            `
+            : '';
+
+        const pdfsSection =
+          pdfs.length > 0
+            ? `
+              <div class="surprise-modal__chapter">
+                ${renderSectionHeading(pdfs.length > 1 ? 'Cartas y documentos especiales' : 'Carta especial en PDF', 'letter')}
+                ${pdfs
+                  .map((asset) => {
+                    const dlUrl = asset.downloadUrl || asset.url;
+                    return `
+                      <div class="surprise-modal__pdf-container">
+                        <div class="surprise-modal__pdf-viewer-wrap">
+                          <iframe
+                            src="${escapeHtml(asset.url)}#toolbar=1&navpanes=0"
+                            title="${escapeHtml(asset.caption || 'Carta en PDF')}"
+                            class="surprise-modal__pdf-iframe"
+                          ></iframe>
+                        </div>
+                        <div class="surprise-modal__pdf-bar">
+                          <span class="surprise-modal__pdf-title">
+                            ${renderDayThematicIconSvg('letter', { size: 18 })}
+                            <span>${escapeHtml(asset.caption || 'Nuestra carta especial en PDF')}</span>
+                          </span>
+                          <div class="surprise-modal__pdf-actions">
+                            <a
+                              href="${escapeHtml(asset.url)}"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="surprise-modal__pdf-action surprise-modal__pdf-action--secondary"
+                            >
+                              ${openIconSvg}
+                              <span>Abrir completo</span>
+                            </a>
+                            <a
+                              href="${escapeHtml(dlUrl)}"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="surprise-modal__pdf-action"
+                            >
+                              ${downloadIconSvg}
+                              <span>Descargar PDF</span>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            `
+            : '';
+
+        const mediaItems = `${imagesSection}${videosSection}${audiosSection}${pdfsSection}`;
 
         const couponNoteHtml =
-          detail.contentType === 'coupon' &&
+          (detail.contentType === 'coupon' || detail.couponChoice) &&
           (detail.couponChoice?.redemptionNote || detail.contentData?.redemptionNote)
             ? `<p class="surprise-modal__coupon-note">${escapeHtml(
                 detail.couponChoice?.redemptionNote || detail.contentData?.redemptionNote
@@ -502,7 +595,6 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
 
         let couponOptions = '';
         if (
-          detail.contentType === 'coupon' &&
           detail.couponChoice &&
           Array.isArray(detail.couponChoice.coupons) &&
           detail.couponChoice.coupons.length > 0
@@ -707,7 +799,7 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
         aria-modal="true"
         aria-labelledby="surprise-modal-title"
       >
-        <div class="surprise-modal ${isNightTheme ? 'surprise-modal--night' : 'ivory-paper-surface'} ${isFreshModalOpen ? 'surprise-modal--fresh' : ''}">
+        <div class="surprise-modal ${modalThemeClass} ${isFreshModalOpen ? 'surprise-modal--fresh' : ''}">
           ${modalInnerHtml}
         </div>
       </div>
@@ -747,10 +839,14 @@ export function mountAdventCalendar(container, { authProvider, calendarProvider 
     btn.classList.remove('calendar-day--opening');
     void btn.offsetWidth;
     btn.classList.add('calendar-day--opening');
-    spawnGoldSparkleBurst(btn, { count: 14, spread: 66 });
+    const isGrandDay = dayNumber === 24 || dayNumber === 25 || dayNumber === 31;
+    spawnGoldSparkleBurst(btn, {
+      count: isGrandDay ? 26 : 14,
+      spread: isGrandDay ? 105 : 66,
+    });
     setTimeout(() => {
       void calendarProvider.openDaySurprise(dayNumber);
-    }, 280);
+    }, isGrandDay ? 340 : 280);
   };
 
   const handleModalClick = (event) => {

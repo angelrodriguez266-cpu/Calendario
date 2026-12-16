@@ -75,17 +75,36 @@ export async function mountSurpriseEditor(
     ];
   };
 
+  const isMilestoneDay = dayNumber === 24 || dayNumber === 25 || dayNumber === 31;
+  const milestoneTitle =
+    dayNumber === 24
+      ? 'Nochebuena (Día 24)'
+      : dayNumber === 25
+        ? 'Navidad (Día 25)'
+        : dayNumber === 31
+          ? 'Gran Cierre (Día 31)'
+          : null;
+
+  const initialCoupons = buildInitialCoupons(initialSurprise?.content_data);
+  const hasExistingCoupons = initialCoupons.some((c) => c.title || c.fileId);
+
   const formState = {
     dayNumber,
     unlockLocal: isoToBogotaDatetimeLocal(initialDay?.unlock_at, dayNumber),
     title: initialSurprise?.title || '',
     subtitle: initialSurprise?.subtitle || '',
     description: initialSurprise?.description || '',
-    contentType: initialSurprise?.content_type || 'letter',
+    contentType: initialSurprise?.content_type || (isMilestoneDay ? 'special' : 'letter'),
     status: initialSurprise?.status || 'draft',
     contentData: {
       ...(initialSurprise?.content_data || {}),
-      coupons: buildInitialCoupons(initialSurprise?.content_data),
+      highlightStyle:
+        initialSurprise?.content_data?.highlightStyle || (isMilestoneDay ? 'edition' : 'gold'),
+      includeCoupons:
+        typeof initialSurprise?.content_data?.includeCoupons === 'boolean'
+          ? initialSurprise.content_data.includeCoupons
+          : hasExistingCoupons,
+      coupons: initialCoupons,
     },
     autosaveEnabled: false,
   };
@@ -363,16 +382,152 @@ export async function mountSurpriseEditor(
         `;
       }
       case 'special':
-      default:
+      default: {
+        const includeCoupons = Boolean(d.includeCoupons);
+        const coupons =
+          Array.isArray(d.coupons) && d.coupons.length === 2
+            ? d.coupons
+            : buildInitialCoupons(d);
+        const selectedId = d.selectedCouponId || null;
+        const selectedAt = d.selectedAt || null;
+        const selectedObj = coupons.find((c) => c.id === selectedId);
+
+        const renderSpecialCouponSlot = (coupon, idx) => {
+          const num = idx + 1;
+          const linkedFile = coupon.fileId
+            ? currentFiles.find((f) => f.id === coupon.fileId)
+            : null;
+          const isSelectedByMaria = selectedId === coupon.id;
+          const isBlockedByMaria = Boolean(selectedId && selectedId !== coupon.id);
+
+          return `
+            <div class="coupon-builder-card ${isSelectedByMaria ? 'coupon-builder-card--selected' : ''}">
+              <div class="coupon-builder-card__head">
+                <span class="coupon-builder-card__badge">${lucide.ticket}<span>Cupón ${num}</span></span>
+                ${
+                  isSelectedByMaria
+                    ? `<span class="status-pill status-pill--published">Elegido por María</span>`
+                    : isBlockedByMaria
+                      ? `<span class="status-pill status-pill--draft">Bloqueado</span>`
+                      : `<span class="status-pill status-pill--scheduled">Disponible</span>`
+                }
+              </div>
+              <div class="admin-field">
+                <label for="ed-coupon-${num}-title" class="admin-label">Título del cupón ${num}</label>
+                <input id="ed-coupon-${num}-title" type="text" class="admin-input" placeholder="Título del cupón ${num}" value="${escapeHtml(coupon.title || '')}" />
+              </div>
+              <div class="admin-field">
+                <label for="ed-coupon-${num}-desc" class="admin-label">Descripción breve (opcional)</label>
+                <textarea id="ed-coupon-${num}-desc" class="admin-textarea" style="min-height:68px;" placeholder="Detalle de esta opción...">${escapeHtml(coupon.description || '')}</textarea>
+              </div>
+              <div class="admin-field">
+                <label class="admin-label">Archivo del cupón ${num} (PDF o imagen)</label>
+                ${
+                  linkedFile
+                    ? `
+                      <div class="coupon-file-pill">
+                        <div class="coupon-file-pill__info">
+                          ${(linkedFile.file_type || '').startsWith('image/') ? lucide.image : lucide.fileText}
+                          <div>
+                            <div class="coupon-file-pill__name" title="${escapeHtml(linkedFile.file_name)}">${escapeHtml(linkedFile.file_name)}</div>
+                            <div class="coupon-file-pill__size">${formatBytes(linkedFile.file_size)}</div>
+                          </div>
+                        </div>
+                        <div class="coupon-file-pill__actions">
+                          <button type="button" class="admin-btn admin-btn--danger admin-btn--sm" data-coupon-clear-file="${coupon.id}" title="Desvincular archivo">${lucide.x}</button>
+                        </div>
+                      </div>
+                    `
+                    : `<p style="font-size:0.82rem;color:var(--negro-calido-62);margin:0;">Sin archivo asignado aún.</p>`
+                }
+                <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-top:0.45rem;">
+                  <button type="button" class="admin-btn admin-btn--secondary admin-btn--sm" data-coupon-upload-btn="${coupon.id}">
+                    ${lucide.upload}<span>${linkedFile ? 'Cambiar archivo' : `Subir Cupón ${num}`}</span>
+                  </button>
+                  <input type="file" hidden data-coupon-file-input="${coupon.id}" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+                  ${
+                    currentFiles.length > 0
+                      ? `
+                        <select class="admin-select" style="flex:1;min-width:140px;padding:0.4rem 0.6rem;font-size:0.82rem;" data-coupon-file-select="${coupon.id}">
+                          <option value="">O elegir archivo subido...</option>
+                          ${currentFiles.map((f) => `<option value="${escapeHtml(f.id)}" ${coupon.fileId === f.id ? 'selected' : ''}>${escapeHtml(f.file_name)}</option>`).join('')}
+                        </select>
+                      `
+                      : ''
+                  }
+                </div>
+                <span class="coupon-upload-status" data-coupon-upload-status="${coupon.id}" hidden></span>
+              </div>
+            </div>
+          `;
+        };
+
         return `
+          <div class="admin-alert admin-alert--warning editor-grid__full">
+            <span>${lucide.sparkles}</span>
+            <span>
+              <strong>${milestoneTitle ? `Edición Especial · ${milestoneTitle}` : 'Sorpresa Especial Multicontenido'}:</strong>
+              puedes combinar <strong>carta, firma, varias fotografías, videos, audios, documentos PDF</strong> e incluso <strong>2 cupones exclusivos</strong> todos juntos en este mismo día. Arrastra o selecciona todos los archivos que quieras en la zona de carga de abajo; María los verá organizados por capítulos con diseño de gala.
+            </span>
+          </div>
+
           <div class="admin-field editor-grid__full">
-            <label for="ed-special-style" class="admin-label">Estilo destacado</label>
+            <label for="ed-special-style" class="admin-label">Estilo visual de gala</label>
             <select id="ed-special-style" class="admin-select">
-              <option value="gold" ${d.highlightStyle !== 'night' ? 'selected' : ''}>Destacado editorial marfil y oro</option>
+              <option value="edition" ${d.highlightStyle === 'edition' ? 'selected' : ''}>Edición especial de gala (automática para 24 Nochebuena, 25 Navidad y 31 Cierre)</option>
               <option value="night" ${d.highlightStyle === 'night' ? 'selected' : ''}>Noche navideña (verde noche y oro champán)</option>
+              <option value="gold" ${d.highlightStyle === 'gold' || !d.highlightStyle ? 'selected' : ''}>Destacado editorial marfil y oro</option>
             </select>
           </div>
+
+          <div class="admin-field editor-grid__full">
+            <label for="ed-letter-body" class="admin-label">Carta especial (opcional — se combina con tus archivos)</label>
+            <textarea id="ed-letter-body" class="admin-textarea" style="min-height:150px;" placeholder="Escribe unas palabras especiales para este gran día...">${escapeHtml(d.letterBody || '')}</textarea>
+          </div>
+
+          <div class="admin-field editor-grid__full">
+            <label for="ed-letter-signature" class="admin-label">Firma manuscrita (opcional)</label>
+            <input id="ed-letter-signature" type="text" class="admin-input" placeholder="Con todo mi amor, Ángel" value="${escapeHtml(d.signature || '')}" />
+          </div>
+
+          <div class="admin-field editor-grid__full" style="padding:0.85rem 1rem;border-radius:10px;border:1px solid var(--oro-champan-55);background:rgba(243,235,221,0.45);">
+            <label style="display:inline-flex;align-items:center;gap:0.55rem;cursor:pointer;font-weight:500;color:var(--color-verde-noche);">
+              <input type="checkbox" id="ed-special-include-coupons" ${includeCoupons ? 'checked' : ''} />
+              <span>Incluir también 2 cupones exclusivos (elige 1 de 2) en este día especial</span>
+            </label>
+          </div>
+
+          ${
+            includeCoupons
+              ? `
+                <div class="coupon-choice-banner editor-grid__full">
+                  ${
+                    selectedId
+                      ? `
+                        <div>
+                          <strong>Elección de María registrada:</strong>
+                          <span>${escapeHtml(selectedObj?.title || selectedId)}</span>
+                          ${selectedAt ? `<small style="display:block;opacity:0.75;">Elegido el ${escapeHtml(selectedAt.replace('T', ' ').slice(0, 16))} (Colombia)</small>` : ''}
+                        </div>
+                        <button type="button" id="ed-reset-coupon-choice" class="admin-btn admin-btn--danger admin-btn--sm">
+                          <span>Reiniciar elección</span>
+                        </button>
+                      `
+                      : `<div><strong>Cupones integrados:</strong> María aún no ha elegido ninguno de los dos.</div>`
+                  }
+                </div>
+                <div class="coupon-builder-grid editor-grid__full">
+                  ${coupons.map((c, idx) => renderSpecialCouponSlot(c, idx)).join('')}
+                </div>
+                <div class="admin-field editor-grid__full">
+                  <label for="ed-coupon-redemption" class="admin-label">Nota especial para la redención (opcional)</label>
+                  <input id="ed-coupon-redemption" type="text" class="admin-input" placeholder="Ej: Elige solo uno con el corazón para redimirlo cuando quieras" value="${escapeHtml(d.redemptionNote || '')}" />
+                </div>
+              `
+              : ''
+          }
         `;
+      }
     }
   };
 
@@ -636,7 +791,43 @@ export async function mountSurpriseEditor(
       formState.contentData.redemptionNote = redEl?.value.trim() || '';
     } else if (formState.contentType === 'special') {
       const styleEl = /** @type {HTMLSelectElement | null} */ (container.querySelector('#ed-special-style'));
-      formState.contentData.highlightStyle = styleEl?.value || 'gold';
+      const bodyEl = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-letter-body'));
+      const sigEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-letter-signature'));
+      const incCouponsEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-special-include-coupons'));
+
+      formState.contentData.highlightStyle = styleEl?.value || 'edition';
+      formState.contentData.letterBody = bodyEl?.value || '';
+      formState.contentData.signature = sigEl?.value || '';
+      formState.contentData.includeCoupons = Boolean(incCouponsEl?.checked);
+
+      if (formState.contentData.includeCoupons) {
+        const prevCoupons = Array.isArray(formState.contentData.coupons)
+          ? formState.contentData.coupons
+          : buildInitialCoupons(formState.contentData);
+        const t1 = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-coupon-1-title'));
+        const d1 = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-coupon-1-desc'));
+        const t2 = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-coupon-2-title'));
+        const d2 = /** @type {HTMLTextAreaElement | null} */ (container.querySelector('#ed-coupon-2-desc'));
+        const redEl = /** @type {HTMLInputElement | null} */ (container.querySelector('#ed-coupon-redemption'));
+
+        const updatedCoupons = [
+          {
+            id: 'coupon_1',
+            title: t1?.value.trim() || '',
+            description: d1?.value.trim() || '',
+            fileId: prevCoupons[0]?.fileId || null,
+          },
+          {
+            id: 'coupon_2',
+            title: t2?.value.trim() || '',
+            description: d2?.value.trim() || '',
+            fileId: prevCoupons[1]?.fileId || null,
+          },
+        ];
+        formState.contentData.coupons = updatedCoupons;
+        formState.contentData.options = updatedCoupons.map((c) => c.title).filter(Boolean);
+        formState.contentData.redemptionNote = redEl?.value.trim() || '';
+      }
     }
   };
 
@@ -764,7 +955,10 @@ export async function mountSurpriseEditor(
     }
 
     if (progressWrap) progressWrap.hidden = true;
-    if (formState.contentType === 'coupon') {
+    if (
+      formState.contentType === 'coupon' ||
+      (formState.contentType === 'special' && formState.contentData.includeCoupons)
+    ) {
       syncFormStateFromDom();
       renderEditor();
       return;
@@ -946,6 +1140,12 @@ export async function mountSurpriseEditor(
         void handleFilesSelected(hiddenInput.files);
         hiddenInput.value = '';
       }
+    });
+
+    // Toggle opcional de cupones dentro de Sorpresa Especial (días 24, 25, 31)
+    container.querySelector('#ed-special-include-coupons')?.addEventListener('change', () => {
+      syncFormStateFromDom();
+      renderEditor();
     });
 
     // Eventos específicos del editor de 2 cupones exclusivos

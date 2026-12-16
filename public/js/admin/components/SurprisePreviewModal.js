@@ -24,10 +24,12 @@ export function openSurprisePreviewModal({
   overlay.setAttribute('aria-modal', 'true');
 
   const isSpecialDark =
-    contentType === 'special' && contentData.highlightStyle === 'night';
+    contentType === 'special' &&
+    (contentData.highlightStyle === 'night' ||
+      (contentData.highlightStyle === 'edition' && (dayNumber === 25 || dayNumber === 31)));
 
   const letterText =
-    contentType === 'letter' && contentData.letterBody
+    (contentType === 'letter' || contentType === 'special') && contentData.letterBody
       ? String(contentData.letterBody).trim()
       : '';
   const descText = String(description || '').trim();
@@ -47,8 +49,11 @@ export function openSurprisePreviewModal({
     )
     .join('');
 
+  const supportsCoupons =
+    contentType === 'coupon' ||
+    (contentType === 'special' && contentData.includeCoupons !== false);
   const rawCoupons =
-    contentType === 'coupon' && Array.isArray(contentData.coupons)
+    supportsCoupons && Array.isArray(contentData.coupons)
       ? contentData.coupons.filter((c) => c && c.title && c.title.trim())
       : [];
   const couponFileIds = new Set(rawCoupons.map((c) => c.fileId).filter(Boolean));
@@ -148,11 +153,11 @@ export function openSurprisePreviewModal({
 
   const renderCouponPreviewSection = () => {
     const couponNote =
-      contentType === 'coupon' && contentData.redemptionNote
+      supportsCoupons && contentData.redemptionNote
         ? `<p style="font-size:0.86rem;font-style:italic;opacity:0.8;margin-top:0.5rem;">${escapeHtml(contentData.redemptionNote)}</p>`
         : '';
 
-    if (contentType === 'coupon' && rawCoupons.length > 0) {
+    if (supportsCoupons && rawCoupons.length > 0) {
       const selectedCoupon = rawCoupons.find((c) => c.id === simulatedSelectedId);
       const selectedFile = selectedCoupon?.fileId ? fileById.get(selectedCoupon.fileId) : null;
 
@@ -224,7 +229,7 @@ export function openSurprisePreviewModal({
   };
 
   const signatureHtml =
-    contentType === 'letter' && contentData.signature
+    (contentType === 'letter' || contentType === 'special') && contentData.signature
       ? `<p style="font-family:var(--font-script);font-size:2.1rem;color:${isSpecialDark ? '#C6A46F' : 'var(--color-borgona)'};text-align:right;margin-top:1rem;">${escapeHtml(contentData.signature)}</p>`
       : '';
 

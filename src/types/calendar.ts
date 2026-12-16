@@ -9,7 +9,7 @@ export type DayCardIconType =
   | 'star-christmas'
   | 'finale-crown';
 
-export type SpecialMilestone = 'christmas' | 'finale' | null;
+export type SpecialMilestone = 'eve' | 'christmas' | 'finale' | null;
 
 export type SurpriseContentType =
   | 'pending'

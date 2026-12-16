@@ -531,6 +531,89 @@
   color: var(--color-marfil);
 }
 
+/* Ediciones especiales de gala: Días 24 (Nochebuena), 25 (Navidad) y 31 (Gran Cierre) */
+.surprise-modal--eve {
+  width: min(740px, 100%);
+  border: 1.5px solid var(--color-oro-champan);
+  box-shadow:
+    var(--shadow-modal),
+    inset 0 0 0 4px rgba(198, 164, 111, 0.22),
+    0 0 42px rgba(198, 164, 111, 0.28);
+}
+
+.surprise-modal--christmas {
+  width: min(740px, 100%);
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(198, 164, 111, 0.22) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 45% at 90% 100%, rgba(120, 52, 65, 0.36) 0%, transparent 70%),
+    linear-gradient(160deg, var(--color-verde-noche) 0%, var(--color-negro-calido) 100%);
+  border: 1.5px solid var(--color-oro-champan);
+  box-shadow:
+    var(--shadow-modal),
+    inset 0 0 0 3px rgba(198, 164, 111, 0.28),
+    0 0 48px rgba(198, 164, 111, 0.32);
+}
+
+.surprise-modal--finale {
+  width: min(740px, 100%);
+  background:
+    radial-gradient(ellipse 75% 40% at 50% 0%, rgba(198, 164, 111, 0.26) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 45% at 15% 100%, rgba(38, 59, 50, 0.55) 0%, transparent 70%),
+    linear-gradient(165deg, #22201D 0%, var(--color-verde-noche) 100%);
+  border: 1.5px solid var(--color-oro-champan);
+  box-shadow:
+    var(--shadow-modal),
+    inset 0 0 0 3px rgba(198, 164, 111, 0.34),
+    0 0 52px rgba(198, 164, 111, 0.36);
+}
+
+.surprise-modal__ribbon--special {
+  background: linear-gradient(135deg, var(--color-borgona), #5E2430);
+  border: 1px solid var(--oro-champan-85);
+  box-shadow: 0 6px 18px rgba(120, 52, 65, 0.36), 0 0 14px rgba(198, 164, 111, 0.24);
+}
+
+.surprise-modal__chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.45rem;
+}
+
+.surprise-modal__section-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.12rem;
+  color: var(--color-borgona);
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--oro-champan-35);
+}
+
+.surprise-modal--night .surprise-modal__section-head {
+  color: var(--color-oro-champan);
+  border-bottom-color: rgba(198, 164, 111, 0.3);
+}
+
+.surprise-modal__gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.surprise-modal__gallery .surprise-modal__img {
+  height: 240px;
+  object-fit: cover;
+}
+
+.surprise-modal--night .coupon-choice__hint {
+  color: var(--color-marfil);
+  background: rgba(243, 235, 221, 0.08);
+  border-color: rgba(198, 164, 111, 0.35);
+}
+
 .surprise-modal--night .surprise-modal__title,
 .surprise-modal--night .surprise-modal__signature {
   color: var(--color-oro-champan);
@@ -1267,5 +1350,14 @@
 
   .coupon-choice__grid {
     grid-template-columns: 1fr;
+  }
+
+  .surprise-modal__gallery {
+    grid-template-columns: 1fr;
+  }
+
+  .surprise-modal__gallery .surprise-modal__img {
+    height: auto;
+    max-height: 360px;
   }
 }
